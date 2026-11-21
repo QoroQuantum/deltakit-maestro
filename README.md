@@ -140,10 +140,11 @@ The [guide](https://qoroquantum.github.io/deltakit-maestro/guide.html) covers ea
     the noise modes and overrides, the decoder's detector error model, coherent
     noise and its calibration against SI1000, the MPS bond dimension,
     performance, and gotchas.
-  - [Benchmarks](https://qoroquantum.github.io/deltakit-maestro/benchmarks.html): Maestro's
-    stabilizer against Stim, for speed and logical error rates under three noise
-    models, and its matrix product state against Stim and exact statevector
-    simulation, under Pauli noise, coherent noise and `T1` decay.
+  - [Benchmarks](https://qoroquantum.github.io/deltakit-maestro/benchmarks.html):
+    coherent noise against its Pauli twirl, coherent errors past a statevector
+    on the extended stabilizer, `T1` decay on qLDPC codes, the matrix product
+    state against exact statevector simulation, and a check of Pauli noise
+    against Stim.
   - [Examples](https://qoroquantum.github.io/deltakit-maestro/examples/): a notebook with plots of coherent noise on the
     d=3 surface code, and scripts for the noise modes, a plain Stim circuit,
     coherent noise on a repetition code, a surface code sweep, every Deltakit

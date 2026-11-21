@@ -14,7 +14,7 @@ model.
 Stim is an independent simulator, and exact for Pauli noise, so it checks the
 MPS sampler end to end: circuit translation, noise, measurement and the
 conversion to detection events. This is a check of correctness only. For Pauli
-noise alone, use Stim or Maestro's stabilizer (see [Stabilizer against
+noise alone, use Stim or Maestro's stabilizer (see [Pauli noise against
 Stim](stabilizer.md)). With the simulation type pinned to MPS (χ=32), Maestro
 runs Pauli noise on the MPS, one trajectory a shot:
 

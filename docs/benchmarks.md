@@ -25,11 +25,10 @@ Maestro and checked against a reference that doesn't depend on it:
   coherent over-rotations and `T1` decay, which no Clifford simulator can run,
   and Stim's under Pauli noise, as a check. It runs far past what a statevector
   can hold on repetition codes.
-- [Stabilizer against Stim](benchmarks/stabilizer.md). Maestro's Pauli frames
-  give the same logical error rates as Stim under Deltakit's SI1000, SD6 and
-  Toy noise. On x86, Stim samples detection events 1.4–2.6× faster on surface,
-  repetition, toric and bivariate bicycle codes; on Apple Silicon, where Stim
-  has no SIMD build, the two are even.
+- [Pauli noise against Stim](benchmarks/stabilizer.md). A correctness check:
+  Maestro's Pauli frames give the same logical error rates as Stim under
+  Deltakit's SI1000, SD6 and Toy noise. For Pauli noise alone, Stim is faster
+  on x86.
 
 ```{toctree}
 :hidden:

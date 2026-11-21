@@ -20,6 +20,15 @@ over-rotation to it.
 The strength p is the `coherent=` keyword, by default the circuit's two-qubit
 gate rate `p_2q`.
 
+`coherent_signs='fixed'` holds the direction instead: every qubit over-rotates
+the same way, about (+1, +1, +1)/√3, in every shot, as on one device whose gates
+all overshoot, where the random signs average over many devices. Its twirl is
+the same. It needs a Maestro after 0.3.16.
+
+```python
+backend.simulate(noisy, shots=300, noise_type='coherent', coherent_signs='fixed')
+```
+
 ## Comparing against the twirl
 
 The comparison that isolates coherence is a coherent run against its own Pauli

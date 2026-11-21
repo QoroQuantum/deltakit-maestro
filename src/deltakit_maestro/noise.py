@@ -34,7 +34,8 @@ import maestro
 import stim
 
 NOISE_TYPES = ("pauli", "coherent", "full", "none")
-NOISE_KEYS = ("p_1q", "p_2q", "readout_error", "t1", "coherent")
+NOISE_KEYS = ("p_1q", "p_2q", "readout_error", "t1", "coherent", "coherent_signs")
+COHERENT_SIGNS = ("random", "fixed")
 
 _MEASUREMENTS = {"M", "MZ", "MX", "MY", "MR", "MRZ", "MRX", "MRY"}
 
@@ -155,6 +156,7 @@ def build_noise_model(
     readout_error: float = 0.0,
     t1: float = 0.0,
     coherent: float | None = None,
+    coherent_signs: str = "random",
 ) -> maestro.NoiseModel:
     """Build a ``maestro.NoiseModel`` for ``circuit``.
 
@@ -176,9 +178,14 @@ def build_noise_model(
             probability γ.
         coherent: Infidelity of the coherent over-rotation, applied per qubit
             after every gate, one- or two-qubit. Defaults to ``p_2q``.
+        coherent_signs: ``'random'``: each qubit's over-rotation direction is
+            drawn once per shot, so the shots average over it. ``'fixed'``:
+            every qubit over-rotates the same way in every shot, as on one
+            device whose gates all overshoot. Needs a Maestro after 0.3.16.
     """
     if noise_type not in NOISE_TYPES:
         raise ValueError(f"noise_type must be one of {NOISE_TYPES}, got {noise_type!r}")
+    _check_coherent_signs(coherent_signs)
     nm = maestro.NoiseModel()
     if noise_type == "none":
         return nm
@@ -193,6 +200,13 @@ def build_noise_model(
     p_coh = _coherent_rate(noise_type, p_2q, coherent)
     if p_coh:
         nm.set_all_coherent_depolarizing(n, p_coh)
+        if coherent_signs == "fixed":
+            if not hasattr(nm, "set_coherent_signs_fixed"):
+                raise RuntimeError(
+                    "coherent_signs='fixed' needs a Maestro after 0.3.16, whose NoiseModel "
+                    "has set_coherent_signs_fixed"
+                )
+            nm.set_coherent_signs_fixed(True)
     if readout_error:
         nm.set_all_readout_error(n, readout_error)
     if t1:
@@ -209,6 +223,7 @@ def pauli_twirl_circuit(
     readout_error: float = 0.0,
     t1: float = 0.0,
     coherent: float | None = None,
+    coherent_signs: str = "random",
     amplitude_damping: bool = False,
 ) -> stim.Circuit:
     """``circuit`` plus the Pauli twirl of ``build_noise_model``'s layers.
@@ -217,7 +232,7 @@ def pauli_twirl_circuit(
     where Maestro injects it: after every gate except ``I``, which Maestro
     runs as an idle. The circuit's own Stim noise is kept. The twirl is exact
     for the Pauli layers; the coherent over-rotation twirls to
-    ``DEPOLARIZE1(coherent)``. ``T1`` decay γ twirls to
+    ``DEPOLARIZE1(coherent)`` whichever its ``coherent_signs``. ``T1`` decay γ twirls to
     ``PAULI_CHANNEL_1(γ/4, γ/4, γ/4)``, the reset to ``|0⟩`` with probability γ
     that ``Stabilizer`` and the other simulation types that draw no channel
     from the state run.
@@ -230,6 +245,7 @@ def pauli_twirl_circuit(
     """
     if noise_type not in NOISE_TYPES:
         raise ValueError(f"noise_type must be one of {NOISE_TYPES}, got {noise_type!r}")
+    _check_coherent_signs(coherent_signs)
     pauli = noise_type in ("pauli", "full")
     p_coh = _coherent_rate(noise_type, p_2q, coherent)
     if noise_type == "none" or not (pauli and (p_1q or p_2q) or p_coh or readout_error or t1):
@@ -265,6 +281,11 @@ def pauli_twirl_circuit(
             if t1:
                 out.append("PAULI_CHANNEL_1", group, t1_channel)
     return out
+
+
+def _check_coherent_signs(coherent_signs: str) -> None:
+    if coherent_signs not in COHERENT_SIGNS:
+        raise ValueError(f"coherent_signs must be one of {COHERENT_SIGNS}, got {coherent_signs!r}")
 
 
 def _coherent_rate(noise_type: str, p_2q: float, coherent: float | None) -> float:

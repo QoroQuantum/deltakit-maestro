@@ -7,27 +7,18 @@ Stim and an exact statevector simulation.
 
 ## Pauli noise
 
-Pauli noise is sampled on Pauli frames, on one thread. Which of Maestro and
-Stim's own detector sampler is faster depends on the processor (Maestro 0.3.16,
-fastest of 7 runs):
+Pauli noise is sampled on Pauli frames, on one thread, with
+`compile_sampler(...).sample_detection_events` (Maestro 0.3.16, fastest of 7
+runs):
 
 | | d=3 | d=5 | d=7 | d=9 |
 |---|---|---|---|---|
-| Maestro, `compile_sampler(...).sample_detection_events`, x86 | 3.61M | 549k | 196k | 142k |
-| Stim, `compile_detector_sampler().sample`, x86 | 8.28M | 810k | 277k | 249k |
-| Maestro, Apple M4 Pro | 14.4M | 2.60M | 608k | 445k |
-| Stim, Apple M4 Pro | 14.3M | 2.47M | 579k | 408k |
+| x86 | 3.61M | 549k | 196k | 142k |
+| Apple M4 Pro | 14.4M | 2.60M | 608k | 445k |
 
-x86 is a Google Cloud `c2-standard-30` (Intel Cascade Lake, 3.1 GHz). There,
-Stim's wheel runs a build that uses SIMD; on Apple Silicon it runs a portable
-one, so the two are even there (see [The machine
-matters](../benchmarks/stabilizer.md#the-machine-matters)).
-
-Maestro draws measurements on Pauli frames faster than Stim does, and converts
-them to detection events with Stim's converter, which costs the same whatever
-the noise. Stim's detector sampler skips that step and speeds up as noise
-thins, so under sparser noise Stim gains further (see [Where the time
-goes](../benchmarks/stabilizer.md#where-the-time-goes)).
+x86 is a Google Cloud `c2-standard-30` (Intel Cascade Lake, 3.1 GHz). For Pauli
+noise alone, Stim is faster on x86 and gives the same logical error rates (see
+[Pauli noise against Stim](../benchmarks/stabilizer.md)).
 
 Under `sinter.collect` decoding takes much of the time. The [[72,12,6]]
 bivariate bicycle code (144 qubits, SI1000(0.003), 3 rounds, in

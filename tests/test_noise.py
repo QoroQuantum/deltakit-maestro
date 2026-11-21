@@ -4,6 +4,7 @@
 import math
 from collections import Counter
 
+import maestro
 import pytest
 import stim
 from conftest import error_table
@@ -201,6 +202,41 @@ def test_build_noise_model_layers():
         ("set_all_readout_error", (3, 0.03), {}),
         ("set_all_t1", (3, 0.04), {}),
     ]
+
+
+HAS_FIXED_SIGNS = hasattr(maestro.NoiseModel, "set_coherent_signs_fixed")
+
+
+def test_coherent_signs_are_checked_and_leave_the_twirl_alone():
+    circuit = stim.Circuit("H 0\nCX 0 1\nM 0 1")
+    with pytest.raises(ValueError, match="coherent_signs"):
+        build_noise_model(circuit, "coherent", coherent=0.01, coherent_signs="up")
+    with pytest.raises(ValueError, match="coherent_signs"):
+        pauli_twirl_circuit(circuit, "coherent", coherent=0.01, coherent_signs="up")
+    # The twirl of a rotation doesn't depend on its sign.
+    twirl = pauli_twirl_circuit(circuit, "coherent", coherent=0.01)
+    assert pauli_twirl_circuit(circuit, "coherent", coherent=0.01, coherent_signs="fixed") == twirl
+
+
+@pytest.mark.skipif(not HAS_FIXED_SIGNS, reason="needs a Maestro after 0.3.16")
+def test_build_noise_model_fixes_coherent_signs():
+    circuit = stim.Circuit("H 0\nCX 0 2\nM 0 2")
+    nm = build_noise_model(circuit, "coherent", p_2q=0.02, coherent_signs="fixed")
+    assert nm.coherent_signs_fixed()
+    assert nm._call_log == [
+        ("set_all_coherent_depolarizing", (3, 0.02), {}),
+        ("set_coherent_signs_fixed", (True,), {}),
+    ]
+    assert not build_noise_model(circuit, "coherent", p_2q=0.02).coherent_signs_fixed()
+    # Without coherent noise there are no signs to fix.
+    assert build_noise_model(circuit, "full", coherent=0.0, coherent_signs="fixed")._call_log == []
+
+
+@pytest.mark.skipif(HAS_FIXED_SIGNS, reason="this Maestro has fixed coherent signs")
+def test_fixed_coherent_signs_need_a_newer_maestro():
+    circuit = stim.Circuit("H 0\nCX 0 1\nM 0 1")
+    with pytest.raises(RuntimeError, match="after 0.3.16"):
+        build_noise_model(circuit, "coherent", p_2q=0.02, coherent_signs="fixed")
 
 
 def test_build_noise_model_coherent():

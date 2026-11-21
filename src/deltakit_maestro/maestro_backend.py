@@ -84,7 +84,7 @@ _TRAJECTORY_SIMULATORS = (
 
 # Noise keywords that a noise_type never reads.
 _UNUSED_KEYS = {
-    "pauli": {"coherent"},
+    "pauli": {"coherent", "coherent_signs"},
     "coherent": {"p_1q"},
     "full": set(),
     "none": set(NOISE_KEYS),

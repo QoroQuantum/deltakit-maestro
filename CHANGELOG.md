@@ -32,14 +32,11 @@
     under 1% more over all rounds, and the same logical error rates within
     sampling error. `benchmarks/common.py` gains Sinter decoders for `ldpc`'s BP-OSD and
     BP-LSD that Maestro's sampler can compile.
-  - Maestro's stabilizer against Stim: detection-event throughput on one
-    thread, on surface, repetition, toric and bivariate bicycle codes under
-    Deltakit's SI1000, SD6 and Toy noise, and logical error rates under
-    `sinter.collect` on the rotated surface code, d=3 to 7. The logical error
-    rates agree at all 54 points. On x86 Stim samples detection events 1.4–2.6×
-    faster: Maestro draws measurements faster, but converting them to
-    detection events costs more than drawing them. On Apple Silicon, where
-    Stim's wheel has no SIMD build, the two are even.
+  - Pauli noise on Maestro's stabilizer against Stim, as a correctness check:
+    logical error rates under `sinter.collect` on the rotated surface code, d=3
+    to 7, under Deltakit's SI1000, SD6 and Toy noise, agree at all 54 points.
+    For Pauli noise alone, Stim samples detection events 1.4–2.6× faster on
+    one thread of an x86 machine; on Apple Silicon the two are even.
   - Maestro's matrix product state against an exact statevector under coherent
     noise and `T1` decay, and against Stim under Pauli noise as a correctness
     check; its convergence in the bond dimension; and its cost against a
@@ -51,8 +48,9 @@
   `t1=0.005` it needs χ=48, and at χ=32 gives 9% too many detection events.
 - The README, the Simulation types page and the Performance page no longer
   say Pauli frames are as fast as Stim: Stim is faster on x86, and the two are
-  even on Apple Silicon. The Performance page's table gives both, and a new
-  section says how to run several samplers on a large machine.
+  even on Apple Silicon. The Performance page gives Maestro's own speed on
+  both, without Stim's, and a new section says how to run several samplers on
+  a large machine.
 - The Bond dimension page, `example_bond_dimension.py` and the coherent noise
   notebook cover the codes the docs check the matrix product state on: the
   rotated d=3 surface code and repetition codes. The table of other codes, and

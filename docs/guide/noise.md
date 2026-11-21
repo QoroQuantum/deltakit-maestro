@@ -38,6 +38,7 @@ The noise keywords override or extend the rates read from the circuit:
 | `readout_error` | symmetric measurement flip probability |
 | `t1` | per-gate `T1` decay probability γ |
 | `coherent` | infidelity of the coherent over-rotation; defaults to `p_2q` |
+| `coherent_signs` | `'random'` (default): each qubit's over-rotation direction drawn once per shot; `'fixed'`: the same direction on every qubit in every shot. Needs a Maestro after 0.3.16 |
 
 ```python
 backend.simulate(noisy, 1000, noise_type='full', coherent=0.002, t1=1e-4)
