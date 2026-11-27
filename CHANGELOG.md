@@ -2,15 +2,6 @@
 
 ## [Unreleased]
 
-- On a Maestro whose matrix product state takes `mps_initial_layout` and
-  `mps_routing_strategy="fixed"`, MPS runs of circuits on more than 25 qubits
-  lay the qubits on the chain by their coordinates, column by column, and keep
-  them there. Maestro's own routing leaves qubits where a gate moved them, and
-  on a rotated d=5 memory the order drifts until it truncates even at χ=256.
-  Laid out and kept by column, a noiseless d=5 memory is exact at χ=64, the
-  bond dimension that order needs. Smaller circuits keep Maestro's routing,
-  which is faster there, and passing either setting to `MaestroBackend` leaves
-  both to the caller. On an older Maestro nothing changes.
 - A new example, `examples/example_directional_code.py`, with its page "A
   directional code with iSWAP gates". It builds the rotated N2E3N2 directional
   code `[[48,12,4]]` of Gehér, Byfield and Ruban (Nat. Commun. 2026) on 96 qubits

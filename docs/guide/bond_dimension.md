@@ -68,23 +68,6 @@ producing 9% excess detection events if left at the default `χ=32`. See
 for comparisons against exact statevector runs, and
 [Bond dimension walkthrough](../examples/bond_dimension.md) for a runnable script.
 
-## Automatic qubit chain layout on larger 2D grids
-
-For a 2D surface code mapped onto a 1D MPS chain in column-by-column coordinate
-order, the entanglement cut scales only with the strip width (for example, a
-noiseless rotated `d=5` memory circuit of 49 qubits is exact at `χ=64`). With
-dynamic SWAP routing, however, two-qubit gates leave qubits out of geometric
-order across syndrome rounds, causing a rotated `d=5` circuit in Deltakit's
-qubit numbering to truncate even at `χ=256`.
-
-On QCSim's CPU MPS (when Maestro supports `mps_initial_layout`), `MaestroBackend`
-automatically sorts qubits by their `QUBIT_COORDS` `(x, y, ...)` column by column
-and sets `mps_routing_strategy='fixed'` whenever a circuit has **26 or more
-qubits** and all active qubits define coordinates. Smaller circuits (such as
-rotated `d=3` at 17 qubits) keep Maestro's default dynamic routing, which stays
-within `χ=32` and executes faster there. Passing either `mps_initial_layout` or
-`mps_routing_strategy` to `MaestroBackend(...)` disables this automatic layout.
-
 ## Which codes are checked
 
 These docs benchmark MPS accuracy on two code families:

@@ -82,14 +82,6 @@ _TRAJECTORY_SIMULATORS = (
     maestro.SimulatorType.CompositeQiskitAer,
 )
 
-# A Maestro whose QCSim matrix product state takes a chain layout and keeps it
-# (mps_initial_layout, mps_routing_strategy="fixed").
-_CHAIN_LAYOUT_FIELDS = ("mps_initial_layout", "mps_routing_strategy")
-_HAS_FIXED_LAYOUT = "mps_initial_layout" in getattr(maestro.SimulatorConfig, "_fields", ())
-# Below this many qubits Maestro's own routing stays within the bond dimension
-# and is faster: 3.1 ms a coherent d=3 shot against 7.6 ms with the layout kept.
-_LAYOUT_FROM_QUBITS = 26
-
 # Noise keywords that a noise_type never reads.
 _UNUSED_KEYS = {
     "pauli": {"coherent", "coherent_signs"},
@@ -155,10 +147,6 @@ class MaestroBackend:
             so multi-process ``sinter.collect`` workers do not share a seed).
             ``fixed_backend`` defaults to ``True`` so Maestro honours the chosen
             simulation type rather than redirecting Clifford circuits to Pauli frames.
-            On QCSim's CPU MPS, circuits with 26 or more qubits whose active qubits
-            all define ``QUBIT_COORDS`` are laid out column by column with
-            ``mps_routing_strategy='fixed'`` unless ``mps_initial_layout`` or
-            ``mps_routing_strategy`` is explicitly provided here.
 
     Noise keyword arguments (``p_1q``, ``p_2q``, ``readout_error``, ``t1``,
     ``coherent``, ``coherent_signs``) on the sampling methods below override or
@@ -386,42 +374,13 @@ class MaestroBackend:
     ) -> MaestroCompiledSampler:
         meta = task.json_metadata
         params = meta.get("noise", {}) if isinstance(meta, dict) else {}
-        config = self.config_for(**_layers(params))
-        self._lay_out_chain(config, task.circuit)
         return MaestroCompiledSampler(
             task,
             noise_model=_noise_model_for_task(task),
-            config=config,
+            config=self.config_for(**_layers(params)),
             decoder="vacuous" if decoder is None else decoder,
             seed=seed,
         )
-
-    def _lay_out_chain(self, config: maestro.SimulatorConfig, circuit: stim.Circuit) -> None:
-        """Lay a matrix product state out by the circuit's qubit coordinates.
-
-        A surface code in column order needs a bond dimension that grows with
-        its width only: χ=64 for a noiseless rotated d=5 memory. Maestro's
-        own layout search and routing leave qubits where a gate moved them;
-        the order drifts, and d=5 in Deltakit's numbering still truncates at
-        χ=256. So on QCSim's CPU MPS, for a circuit on more than 25 qubits
-        whose every qubit in use has coordinates, the qubits go on the chain
-        column by column (``mps_initial_layout``) and stay there
-        (``mps_routing_strategy='fixed'``). Smaller circuits keep Maestro's
-        routing, which is faster there. Either field passed to the backend
-        leaves both to the caller.
-        """
-        if (
-            not _HAS_FIXED_LAYOUT
-            or config.simulation_type != maestro.SimulationType.MatrixProductState
-            or config.simulator_type != maestro.SimulatorType.QCSim
-            or any(name in self.extra_config for name in _CHAIN_LAYOUT_FIELDS)
-            or circuit.num_qubits < _LAYOUT_FROM_QUBITS
-        ):
-            return
-        layout = _column_layout(circuit)
-        if layout is not None:
-            config.mps_initial_layout = layout
-            config.mps_routing_strategy = "fixed"
 
     def _twirl(self, task_circuit: stim.Circuit, params: dict[str, Any]) -> stim.Circuit:
         # Twirl T1 as the type that runs applies it: the automatic choice too.
@@ -488,30 +447,6 @@ def _plan(
         layers = {"p_1q": rates["p_1q"], "p_2q": rates["p_2q"], **noise}
         task_circuit = strip_gate_noise(noisy, readout="readout_error" in noise)
     return task_circuit, {"noise_type": noise_type, "stim_noise": keep, **layers}
-
-
-def _column_layout(circuit: stim.Circuit) -> list[int] | None:
-    """The circuit's qubits in chain order: by (x, y, ...) coordinate, column by
-    column, then the indices no instruction uses. ``None`` when a qubit that is
-    used has no coordinates, or there is nothing to lay out."""
-    coords = circuit.get_final_qubit_coordinates()
-    if len(coords) < 2:
-        return None
-    used = set()
-    for instruction in circuit.flattened():
-        if instruction.name in (
-            "QUBIT_COORDS",
-            "DETECTOR",
-            "OBSERVABLE_INCLUDE",
-            "SHIFT_COORDS",
-            "TICK",
-        ):
-            continue
-        used.update(t.qubit_value for t in instruction.targets_copy() if t.qubit_value is not None)
-    if not used <= coords.keys():
-        return None
-    placed = sorted(coords, key=lambda q: tuple(coords[q]))
-    return placed + [q for q in range(circuit.num_qubits) if q not in coords]
 
 
 def _layers(params: dict[str, Any]) -> dict[str, Any]:

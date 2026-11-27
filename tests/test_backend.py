@@ -6,16 +6,11 @@ import numpy as np
 import pytest
 import sinter
 import stim
-from conftest import error_table, si1000_memory
+from conftest import error_table
 from maestro.sinter import MaestroCompiledSampler
 
 from deltakit_maestro import MaestroBackend, SimulationResult, strip_gate_noise, to_stim
-from deltakit_maestro.maestro_backend import (
-    _HAS_FIXED_LAYOUT,
-    SINTER_DECODER,
-    _column_layout,
-    _noise_model_for_task,
-)
+from deltakit_maestro.maestro_backend import SINTER_DECODER, _noise_model_for_task
 
 STABILIZER = maestro.SimulationType.Stabilizer
 MPS = maestro.SimulationType.MatrixProductState
@@ -79,54 +74,6 @@ def test_unpinned_backend_lets_maestro_use_frames(si1000):
     sampler = backend.compile_sampler(si1000, decoder=None)
     assert not sampler.config.fixed_backend
     assert sampler._reference_sampler is not None
-
-
-needs_fixed_layout = pytest.mark.skipif(
-    not _HAS_FIXED_LAYOUT, reason="this Maestro has no mps_initial_layout"
-)
-
-
-@needs_fixed_layout
-def test_mps_runs_lay_the_chain_out_column_by_column():
-    """Coordinates never decrease along the chain, and the chain keeps the layout."""
-    d5 = si1000_memory(distance=5, rounds=1)
-    sampler = MaestroBackend(simulation_type=MPS).compile_sampler(d5, decoder=None)
-    circuit = to_stim(d5)
-    layout = list(sampler.config.mps_initial_layout)
-    assert sampler.config.mps_routing_strategy == "fixed"
-    assert sorted(layout) == list(range(circuit.num_qubits))
-    coords = circuit.get_final_qubit_coordinates()
-    keys = [tuple(coords[q]) for q in layout if q in coords]
-    assert keys == sorted(keys)
-
-
-@needs_fixed_layout
-def test_routing_passed_to_the_backend_is_left_alone():
-    backend = MaestroBackend(simulation_type=MPS, mps_routing_strategy="legacy")
-    sampler = backend.compile_sampler(si1000_memory(distance=5, rounds=1), decoder=None)
-    assert sampler.config.mps_routing_strategy == "legacy"
-    assert sampler.config.mps_initial_layout is None
-
-
-def test_only_the_mps_of_a_wide_circuit_is_laid_out(si1000):
-    """d=3 keeps Maestro's routing, which is faster there; the stabilizer has no chain."""
-    small = MaestroBackend(simulation_type=MPS).compile_sampler(si1000, decoder=None)
-    assert getattr(small.config, "mps_initial_layout", None) is None
-    d5 = si1000_memory(distance=5, rounds=1)
-    stabilizer = MaestroBackend().compile_sampler(d5, decoder=None)
-    assert getattr(stabilizer.config, "mps_initial_layout", None) is None
-
-
-def test_a_circuit_without_coordinates_is_not_laid_out(trivial_circuit):
-    assert _column_layout(trivial_circuit) is None
-
-
-@needs_fixed_layout
-def test_noiseless_d5_is_exact_at_chi_64():
-    """In column order a noiseless rotated d=5 memory needs χ=64, and gets it."""
-    backend = MaestroBackend(simulation_type=MPS, max_bond_dimension=64)
-    result = backend.simulate(si1000_memory(distance=5, rounds=5), 3, "none", seed=2)
-    assert not result.detection_events.any()
 
 
 def test_noiseless_check_sees_mps_truncation(si1000):

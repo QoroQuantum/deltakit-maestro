@@ -123,11 +123,7 @@ fields as keyword arguments, including:
 
 - `simulator_type=maestro.SimulatorType.Gpu` to run on a GPU
   ([GPU setup guide](https://qoroquantum.github.io/maestro/getting-started/gpu-access.html));
-- `max_simulators=...` to cap the number of threads used by a single sampler;
-- `mps_initial_layout=...` and `mps_routing_strategy=...` to customize MPS qubit
-  ordering (by default, on QCSim CPU MPS, circuits with 26+ qubits whose active
-  qubits all have `QUBIT_COORDS` are automatically ordered column by column with
-  `mps_routing_strategy='fixed'`; see [Bond dimension](bond_dimension.md)).
+- `max_simulators=...` to cap the number of threads used by a single sampler.
 
 The one exception is `seed`, which belongs on `simulate()` or `compile_sampler()`
 instead (see [Seeds](sampling.md#seeds)). All `SimulatorConfig` fields are
