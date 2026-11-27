@@ -8,128 +8,148 @@
 <!-- The documentation's home page (docs/index.md) shows the README from here to "end-docs". -->
 <!-- start-docs -->
 
-Run **Riverlane Deltakit** QEC circuits on Qoro's **Maestro** simulator, including
-noise that a Clifford simulator can't run: coherent over-rotations and `T1` decay.
-The decoder gets the detector error model of the Pauli twirl of whatever is
-simulated, so a run shows what the Pauli approximation misses. On the rotated d=3
-surface code, coherent noise gives 17–40% more logical errors than its Pauli
-twirl, and on repetition codes the gap grows with distance, to 45% at d=15 (see
-[benchmarks](https://qoroquantum.github.io/deltakit-maestro/benchmarks/coherent.html)).
+**deltakit-maestro** connects [Riverlane Deltakit](https://deltakit.riverlane.com/)
+quantum error correction (QEC) circuits—as well as plain `stim.Circuit` objects—to
+Qoro's [Maestro](https://qoroquantum.github.io/maestro/) quantum simulator. It lets
+you run QEC memory experiments under realistic **non-Clifford and non-Pauli noise**
+that Clifford simulators such as Stim cannot execute directly, including coherent gate
+over-rotations, `T1` relaxation, per-qubit hardware calibration, and ZZ crosstalk.
 
-Pauli noise runs on Pauli frames, with the same logical error rates as Stim,
-which samples it faster on x86 (see
-[benchmarks](https://qoroquantum.github.io/deltakit-maestro/benchmarks.html)).
-Coherent noise needs a matrix product state, which is practical for the rotated
-d=3 surface code and for repetition codes up to 101 qubits, the largest
-measured.
+For every simulation, `MaestroBackend` automatically builds a **Detector Error Model
+(DEM)** from the exact **Pauli twirl** of the simulated noise. Because both the
+physical non-Pauli simulation and its Pauli-twirled baseline can be decoded with the
+same DEM, you can directly measure what the Pauli approximation misses:
+
+- On the rotated `d=3` surface code, coherent over-rotations produce **17–40% more
+  logical errors** than their Pauli twirl.
+- On repetition codes, the gap grows with code distance—reaching **45% more logical
+  errors** at `d=15`—because the Pauli twirl overstates the error-suppression factor
+  (see [Benchmarks](https://qoroquantum.github.io/deltakit-maestro/benchmarks/coherent.html)).
 
 ## When to use it
 
-- To measure what the Pauli twirl misses: one run gives the real noise and the
-  detector error model of its twirl, decoded alike.
-- For coherent over-rotations, on the rotated d=3 surface code and on
-  repetition codes up to 101 qubits.
-- For `T1` decay, which isn't a Pauli channel either; the stabilizer simulator
-  runs it shot by shot.
-- For noise shaped like hardware: per-qubit and per-coupler rates, asymmetric
-  readout, directed over-rotations and ZZ crosstalk.
+- **Measure what the Pauli twirl misses:** simulate physical coherent or relaxation
+  noise alongside its exact Pauli twirl and decode both with the same DEM.
+- **Coherent gate over-rotations:** simulated on Maestro's matrix product state (MPS)
+  or statevector engines—practical for the rotated `d=3` surface code and repetition
+  codes up to 101 qubits.
+- **Small coherent errors on larger codes:** when coherent errors are weaker than
+  stochastic Pauli noise, Maestro's extended stabilizer runs surface codes up to `d=7`
+  (97 qubits) and the `[[72,12,6]]` bivariate bicycle qLDPC code (144 qubits).
+- **`T1` relaxation at scale:** `T1` decay toward `|0⟩` is not a Pauli channel; Maestro's
+  stabilizer simulator runs it shot by shot on codes with hundreds of qubits (tested up
+  to 288 qubits).
+- **Hardware-shaped noise models:** configure per-qubit and per-coupler error rates,
+  asymmetric readout errors, directed over-rotations, and ZZ crosstalk via
+  `maestro.NoiseModel`.
 
-For Pauli noise alone, Stim is faster on x86 and gives the same logical error
-rates. See [when to use Maestro](https://qoroquantum.github.io/deltakit-maestro/guide/when_to_use.html).
+For pure Pauli noise at scale, Stim samples faster on x86 and produces identical logical
+error rates. Because `deltakit-maestro` also samples Pauli noise on Pauli frames, you
+can keep a single pipeline across Pauli and non-Pauli experiments. See
+[When to use Maestro](https://qoroquantum.github.io/deltakit-maestro/guide/when_to_use.html).
 
 ## How it works
 
-A thin adapter over `maestro.sinter`. A Deltakit `Circuit` is converted to Stim with
-`as_stim_circuit()`:
+`MaestroBackend` is a lightweight adapter built on `maestro.sinter`. You pass in a
+Deltakit `Circuit` (converted via `as_stim_circuit()`) or a `stim.Circuit`, and the
+backend splits the work into three parts:
 
-| From the noisy Stim circuit | Goes to |
+| Component | Role |
 |---|---|
-| noisy `stim.Circuit` (or with its gate noise stripped) | Maestro, which executes it |
-| hardware noise layers (`coherent`, `t1`) or rate overrides | a `maestro.NoiseModel` |
-| the Pauli twirl of everything that is simulated | the decoder's detector error model |
+| **Circuit executed by Maestro** | Runs in-circuit Stim Pauli channels, idle/reset noise, and `M(p)` readout flips directly (stripping gate noise only when replaced by coherent noise or rate overrides). |
+| **`maestro.NoiseModel` layers** | Supplies non-Pauli hardware channels (`coherent` over-rotations, `t1` decay) or overridden gate/readout error rates. |
+| **Pauli-twirled DEM** | Written back into a Stim circuit to generate the matching `stim.DetectorErrorModel` for PyMatching, BP-OSD, or Sinter decoders. |
 
-The result comes back as raw measurements, detection events, or Sinter statistics.
+Results come back as NumPy arrays (`simulate`), a reusable sampler (`compile_sampler`),
+or multi-worker `sinter.collect` statistics (`as_sinter_task`).
 
-Every run is simulated by Maestro. With the default `simulation_type=None` the
-simulation type follows the noise:
+By default (`simulation_type=None`), `MaestroBackend` chooses the fastest Maestro
+simulator capable of running the requested noise:
 
-| Run | Maestro simulation type |
+| Noise configuration | Maestro simulation type |
 |---|---|
-| `'pauli'` (rate overrides included) or `'none'` | `Stabilizer`, sampled on Pauli frames |
-| any run with `t1=` but no coherent noise | `Stabilizer`, shot by shot (`T1` decay is not a Pauli channel) |
-| `'coherent'` or `'full'` | `MatrixProductState` |
-| any run, with `simulation_type=` set | that simulation type |
+| `'pauli'` (including rate overrides) or `'none'` | `Stabilizer` (fast Pauli-frame sampling) |
+| Any run with `t1=` and no coherent noise | `Stabilizer` (shot-by-shot trajectory sampling) |
+| `'coherent'` or `'full'` | `MatrixProductState` (default `max_bond_dimension=32`) |
+| Explicit `simulation_type=...` on `MaestroBackend` | Always uses that simulation type (e.g. `Statevector`, `ExtendedStabilizer`) |
 
-`backend.config_for(noise_type, **noise).simulation_type` says which one a run uses.
-Pauli frames sample a Clifford circuit with Pauli noise with the same statistics as Stim; coherent
-over-rotations, which no Clifford simulator can run, need the matrix product state.
+Call `backend.config_for(noise_type, **noise).simulation_type` to inspect which
+simulator a configuration selects.
 
 ## Install
 
 ```bash
 pip install deltakit-maestro
-pip install "deltakit-maestro[examples]"   # also what the examples use: pymatching, ldpc
+pip install "deltakit-maestro[examples]"   # adds decoders used in examples: pymatching, ldpc
 ```
 
-Needs Python **3.10 or later**, within what Deltakit supports (3.10 to 3.15
-across its current releases), on macOS or Linux. Tested on 3.10 to 3.14.
+Requires **Python 3.10 or later** (matching Deltakit's supported range) on macOS or
+Linux. Tested in CI on Python 3.10 through 3.14.
 
-Verify:
+Verify your installation:
 
 ```bash
 python -c "from deltakit_maestro import MaestroBackend; print(MaestroBackend())"
 ```
 
-To work on the package itself, install it from a clone with
+For local development, clone the repository and install with
 `pip install -e ".[test,examples]"` (see
 [Contributing](https://github.com/QoroQuantum/deltakit-maestro/blob/main/CONTRIBUTING.md)).
 
 ## Quick start
 
 ```python
-# Import Deltakit before pymatching (see "Gotchas" in the guide).
+# Import Deltakit before pymatching (see "Supported circuits and gotchas" in the guide).
 from deltakit.circuit.gates import PauliBasis
 from deltakit.explorer.codes import RotatedPlanarCode, css_code_memory_circuit
 from deltakit.explorer.qpu import QPU, SI1000Noise
+import pymatching
 import sinter
 
 from deltakit_maestro import MaestroBackend
 
+# Build a noisy d=3 rotated surface code memory circuit with Deltakit (or pass any stim.Circuit)
 code = RotatedPlanarCode(width=3, height=3)
 circuit = css_code_memory_circuit(code, num_rounds=3, logical_basis=PauliBasis.Z)
-noisy = QPU(circuit.qubits, noise_model=SI1000Noise(p=0.01)) \
-            .compile_and_add_noise_to_circuit(circuit)
+noisy = QPU(circuit.qubits, noise_model=SI1000Noise(p=0.01)).compile_and_add_noise_to_circuit(
+    circuit
+)
 
-backend = MaestroBackend()   # Stabilizer for Pauli runs, MPS (χ=32) for coherent ones
+backend = MaestroBackend()  # Stabilizer for Pauli/T1 runs, MPS (chi=32) for coherent runs
 
-# 1. Detection events straight from Maestro
+# 1. One-call simulation: raw measurements, detection events, and observable flips
+result = backend.simulate(noisy, shots=1000, seed=1)
+result.measurements      # (1000, n_measurements) uint8, in Stim record order
+result.detection_events  # (1000, n_detectors) bool
+result.observable_flips  # (1000, n_observables) bool
+
+# 2. Reusable compiled sampler + decoding with the matched Detector Error Model
 sampler = backend.compile_sampler(noisy, seed=1)
 dets, obs = sampler.sample_detection_events(1000)
-# decode against sampler.task.detector_error_model
+matcher = pymatching.Matching.from_detector_error_model(sampler.task.detector_error_model)
+logical_errors = (matcher.decode_batch(dets) != obs).any(axis=1)
 
-# 2. Sinter
+# 3. Multi-worker parameter sweeps with Sinter
 stats = sinter.collect(
     num_workers=4,
-    tasks=[backend.as_sinter_task(noisy, json_metadata={'p': 0.01})],
-    custom_decoders=backend.sinter_decoders(decoder='pymatching'),
+    tasks=[backend.as_sinter_task(noisy, json_metadata={"p": 0.01})],
+    custom_decoders=backend.sinter_decoders(decoder="pymatching"),
     max_shots=10_000,
 )
 
-# 3. Raw measurements (and detection events) in one call
-result = backend.simulate(noisy, shots=1000)
-result.measurements       # (1000, n_meas) uint8, Stim record order
-
-# 4. Coherent noise, and its Pauli twirl to compare against
-coherent = backend.simulate(noisy, shots=300, noise_type='coherent')
-twirl = backend.simulate(backend.twirled_circuit(noisy, noise_type='coherent'), shots=100_000)
+# 4. Non-Pauli coherent noise (MPS) compared against its exact Pauli twirl (Stabilizer)
+coherent = backend.simulate(noisy, shots=300, noise_type="coherent", seed=1)
+twirl_circuit = backend.twirled_circuit(noisy, noise_type="coherent")
+twirl = backend.simulate(twirl_circuit, shots=100_000, seed=1)
 ```
 
-The [guide](https://qoroquantum.github.io/deltakit-maestro/guide.html) covers each of these in depth:
-[sampling and Sinter](https://qoroquantum.github.io/deltakit-maestro/guide/sampling.html), the
-[noise modes](https://qoroquantum.github.io/deltakit-maestro/guide/noise.html), the
-[decoder's detector error model](https://qoroquantum.github.io/deltakit-maestro/guide/decoding.html), and
-[coherent noise](https://qoroquantum.github.io/deltakit-maestro/guide/coherent_noise.html) with the
-[bond dimension](https://qoroquantum.github.io/deltakit-maestro/guide/bond_dimension.html) it needs.
+Read the [Guide](https://qoroquantum.github.io/deltakit-maestro/guide.html) for details on
+[sampling and Sinter](https://qoroquantum.github.io/deltakit-maestro/guide/sampling.html),
+[simulation types](https://qoroquantum.github.io/deltakit-maestro/guide/simulation_types.html),
+[noise modes and overrides](https://qoroquantum.github.io/deltakit-maestro/guide/noise.html),
+[the decoder's detector error model](https://qoroquantum.github.io/deltakit-maestro/guide/decoding.html),
+and [coherent noise](https://qoroquantum.github.io/deltakit-maestro/guide/coherent_noise.html)
+with [MPS bond-dimension checks](https://qoroquantum.github.io/deltakit-maestro/guide/bond_dimension.html).
 
 <!-- end-docs -->
 
@@ -146,9 +166,11 @@ The [guide](https://qoroquantum.github.io/deltakit-maestro/guide.html) covers ea
     state against exact statevector simulation, and a check of Pauli noise
     against Stim.
   - [Examples](https://qoroquantum.github.io/deltakit-maestro/examples/): a notebook with plots of coherent noise on the
-    d=3 surface code, and scripts for the noise modes, a plain Stim circuit,
-    coherent noise on a repetition code, a surface code sweep, every Deltakit
-    code family, and the bond dimension, each shown with its output.
+    `d=3` surface code, plus step-by-step scripts (shown alongside their live
+    output) covering plain Stim circuits, noise modes, custom per-qubit
+    `maestro.NoiseModel`s, surface code sweeps, every Deltakit code family, a
+    directional qLDPC code with iSWAP gates and `T1` decay, repetition-code
+    coherent noise, and MPS bond-dimension checks.
   - [API reference](https://qoroquantum.github.io/deltakit-maestro/api.html).
 - [PyPI](https://pypi.org/project/deltakit-maestro/).
 - [Maestro docs](https://qoroquantum.github.io/maestro/).

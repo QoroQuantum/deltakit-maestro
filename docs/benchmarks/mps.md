@@ -99,9 +99,9 @@ for a coherent effect. Checking χ against the noise you run catches it.
 ```{figure} figures/mps_accuracy.png
 :alt: Two scatter plots of per-detector rates, MPS on the vertical axis against the reference on the horizontal. Left, Pauli noise against Stim; right, coherent noise, T1 decay and both with Pauli noise against exact statevector. The points lie on the diagonal, except the hollow ones of the surface code's combined run at χ=32, which lie above it.
 
-Every detector's rate, MPS against its reference. Left: the Pauli runs above.
-Right: the coherent, `T1` and combined runs; hollow, the run that χ=32
-truncates.
+Per-detector firing rates for MPS vs. reference simulator. Left: Pauli runs vs.
+Stim. Right: coherent, `T1`, and combined runs vs. exact statevector (hollow
+markers show the combined `d=3` run truncated at `χ=32`).
 ```
 
 ## Bond dimension: converging to the exact result
@@ -174,9 +174,10 @@ statevector where one fits, and against χ=64, double the default, everywhere:
 | d=41 | 81 | 467 ms | | | 0.209 ± 0.001 | +0.3 | |
 | d=51 | 101 | 912 ms | | | 0.209 ± 0.001 | +0.2 | |
 
-Statevector memory is one state, 2ⁿ complex doubles; a sampler holds one per
-thread it runs. Shots: 1,200 an MPS run up to d=15, 480 to d=31 and 120 beyond;
-the statevector ran 240 at 21 qubits and 30 at 25.
+Statevector memory reports a single state (`2ⁿ` complex128 amplitudes); a
+multi-threaded sampler allocates one copy per active worker thread. Shot counts:
+1,200 MPS shots up to `d=15`, 480 up to `d=31`, and 120 beyond; statevector
+runs used 240 shots at 21 qubits and 30 shots at 25 qubits.
 
 ```{figure} figures/mps_scaling.png
 :alt: Wall time per shot against qubits for repetition codes with coherent noise. The statevector's time rises exponentially up to 25 qubits; the MPS's rises slowly up to 101 qubits.

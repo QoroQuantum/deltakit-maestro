@@ -1,75 +1,92 @@
 # When to use Maestro
 
-deltakit-maestro is for noise that isn't a Pauli channel, and for finding out
-how much the Pauli approximation of that noise misses. Pauli noise alone is
-Stim's job: it is the standard, and faster on x86. deltakit-maestro runs Pauli
-noise too, with the same logical error rates, so one workflow covers both.
+`deltakit-maestro` is designed for simulating QEC circuits under **non-Pauli and
+non-Clifford noise**—and for quantifying how much a standard Pauli-twirled
+approximation misses. For pure Pauli noise at scale, Stim is faster on x86;
+`deltakit-maestro` runs pure Pauli noise with identical logical error rates so
+you can use one workflow across both regimes.
+
+## Quick decision guide
+
+| What you want to simulate | Recommended setup | Practical scale |
+|---|---|---|
+| **Pure Pauli noise** (`SI1000`, `SD6`, custom Pauli) | Stim (fastest on x86), or `MaestroBackend()` with `noise_type='pauli'` (`Stabilizer` Pauli frames) | Hundreds of qubits |
+| **`T1` relaxation + Pauli noise** | `MaestroBackend()` with `t1=...` (`Stabilizer`, shot by shot) | Hundreds of qubits (benchmarked to 288 qubits) |
+| **Strong coherent over-rotations** (1D chains or small 2D patches) | `MaestroBackend()` with `noise_type='coherent'` or `'full'` (`MatrixProductState`, or `Statevector` at `d=3`) | Rotated `d=3` surface code (17 qubits); repetition codes up to 101 qubits |
+| **Small coherent errors on larger 2D / qLDPC codes** | `MaestroBackend(simulation_type=ExtendedStabilizer, extended_stabilizer_amplitude_tolerance=...)` | Surface codes up to `d=7` (97 qubits); `[[72,12,6]]` qLDPC (144 qubits) |
+| **Per-qubit hardware calibration, asymmetric readout, ZZ crosstalk** | Custom `maestro.NoiseModel` with `MaestroCompiledSampler` / `MaestroSinterSampler` | `Stabilizer` (Pauli/`T1`) or `MatrixProductState` (coherent/crosstalk) |
 
 ## Where it is most useful
 
-**Measuring what the Pauli twirl misses.** Decoder studies replace coherent
-errors and decay by their Pauli twirl so that a Clifford simulator can run them.
-deltakit-maestro simulates the noise itself and hands the decoder the twirl's
-detector error model, so the real noise and its Pauli approximation come out of
-the same circuit, decoded alike. Measured so far (see
-[Benchmarks](../benchmarks/coherent.md)):
+**Measuring what the Pauli twirl misses.** Most QEC decoder studies replace
+coherent gate errors and `T1` relaxation with their Pauli twirl so a Clifford
+simulator can run them. `deltakit-maestro` simulates the physical non-Pauli
+channel directly while giving the decoder the detector error model of the twirl,
+so both runs are decoded identically on the same circuit. Key findings from the
+[Benchmarks](../benchmarks/coherent.md):
 
-- On the rotated d=3 surface code, coherent over-rotations give 17–40% more
-  logical errors than their twirl, most at the weakest noise.
-- On repetition codes the gap grows with distance, to 45% at d=15. The twirl
-  overstates how fast the logical error rate falls with distance, the
-  error-suppression factor Λ, by 6–9%, so projections to larger codes from
-  twirled simulations are optimistic.
+- On the rotated `d=3` surface code, coherent over-rotations produce **17–40%
+  more logical errors** than their Pauli twirl, with the largest relative gap at
+  low physical error rates.
+- On repetition codes, the gap widens with distance—reaching **45% at `d=15`**.
+  The Pauli twirl overstates the error-suppression factor Λ by 6–9%, making
+  extrapolations to larger distances from twirled simulations optimistic.
 
-**Coherent over-rotations.** No Clifford simulator can run them. Maestro's
-matrix product state (MPS) does, and agrees with an exact statevector on every
-circuit checked (see [Matrix product state](../benchmarks/mps.md)):
+**Coherent over-rotations.** No Clifford simulator can execute unitary
+over-rotations. Maestro's matrix product state (MPS) simulator runs them and
+matches exact statevector simulations across every tested circuit (see
+[Matrix product state](../benchmarks/mps.md)):
 
-- the rotated d=3 surface code, about 10 ms a shot;
-- repetition codes up to 101 qubits, 0.91 s a shot on 30 threads, far past what
-  a statevector can hold: at 25 qubits a statevector takes 12.7 s a shot, the
-  MPS 11 ms.
+- Rotated `d=3` surface code (17 qubits): ~10 ms per shot on MPS (or ~2.0 ms on
+  `Statevector`).
+- Repetition codes up to 101 qubits: ~0.91 s per shot across 30 threads, far
+  beyond statevector memory limits (at 25 qubits, a statevector takes 12.7 s per
+  shot versus 11 ms on MPS).
 
-**Small coherent errors on larger codes.** When the coherent part is smaller
-than the Pauli noise, Maestro's extended stabilizer runs codes no statevector
-or MPS holds: surface codes up to d=7 (97 qubits) and the [[72,12,6]]
-bivariate bicycle code (144 qubits), with a coherent part a quarter of
-SI1000(0.002)'s gate noise. There the twirl misses 5–9% of the detection events,
-and at d=5 at least 16% of the logical errors (see [Extended
-stabilizer](../benchmarks/extended.md)). It needs Maestro 0.3.16.
+**Small coherent errors on larger codes.** When coherent errors are weaker than
+stochastic Pauli noise—as on typical superconducting hardware—Maestro's extended
+stabilizer simulator handles codes that neither a statevector nor an MPS can
+hold: surface codes up to `d=7` (97 qubits) and the `[[72,12,6]]` bivariate
+bicycle code (144 qubits). With coherent infidelity equal to a quarter of
+`SI1000(0.002)`'s two-qubit gate error, the Pauli twirl misses 5–9% of detection
+events and at least 16% of logical errors at `d=5` (see
+[Extended stabilizer](../benchmarks/extended.md); requires Maestro 0.3.16+).
 
-**`T1` decay.** Decay toward |0⟩ isn't a Pauli channel either. The stabilizer
-simulator runs it as a reset with probability γ, shot by shot: about 23,000
-shots a second at d=3 and 2,700 at d=5 on one thread of an Apple M4 Pro (see
-[Performance](performance.md)). The statevector and the
-MPS run it as amplitude damping, one branch a shot, and `'full'` runs it with
-coherent noise (see [Noise](noise.md)). On the [[72,12,6]] and [[144,12,12]]
-bivariate bicycle codes, the twirl gives 6–9% more detection events than the
-decay in the first round, while the data qubits are in |0⟩, but the same
-logical error rates within sampling error (see [`T1` decay on qLDPC
-codes](../benchmarks/qldpc.md)).
+**`T1` decay.** Relaxation toward `|0⟩` is not a Pauli channel either. Maestro's
+stabilizer simulator runs it shot by shot as a probabilistic reset to `|0⟩` with
+probability γ: ~23,000 shots/s at `d=3` and ~2,700 shots/s at `d=5` on a single
+Apple M4 Pro thread (see [Performance](performance.md)). `Statevector` and
+`MatrixProductState` sample `T1` as trajectory amplitude damping, and
+`noise_type='full'` combines in-circuit Pauli noise, coherent over-rotations, and
+optional `t1=` decay (see [Noise](noise.md)). On the `[[72,12,6]]` and
+`[[144,12,12]]` bivariate bicycle codes, the Pauli twirl produces 6–9% more
+first-round detection events (while data qubits start in `|0⟩`), under 1% more
+overall, and identical logical error rates within sampling uncertainty (see
+[`T1` decay on qLDPC codes](../benchmarks/qldpc.md)).
 
-**Hardware-shaped noise.** A `maestro.NoiseModel` can give each qubit and
-coupler its own rates, asymmetric readout, directed coherent over-rotations and
-ZZ crosstalk (see
-[example_custom_noise_model.py](../examples/custom_noise_model.md)).
+**Hardware-shaped noise.** A `maestro.NoiseModel` lets you specify per-qubit and
+per-coupler depolarizing rates, per-qubit `T1`, asymmetric readout errors,
+directed coherent rotations, and ZZ crosstalk (see
+[Custom Maestro noise model](../examples/custom_noise_model.md)).
 
-**One workflow for all of it.** Deltakit circuits, and plain Stim circuits, go
-in as they are, and come back as measurements, detection events or Sinter
-statistics. `sinter_decoders` takes PyMatching, or any Sinter decoder that
-implements `compile_decoder_for_dem`. `ldpc`'s Sinter BP-OSD decoder doesn't, so
-decode the detection events yourself for BP-OSD, as
-[example_deltakit_codes.py](../examples/deltakit_codes.md) does. Changing the
-noise model doesn't change the pipeline (see [Sampling](sampling.md)).
+**One workflow for everything.** Deltakit `Circuit`s and plain `stim.Circuit`s
+pass in directly and return measurements, detection events, or Sinter statistics.
+`sinter_decoders()` accepts `'pymatching'` or any `sinter.Decoder` implementing
+`compile_decoder_for_dem`. Because `ldpc`'s built-in Sinter BP-OSD class does not
+implement `compile_decoder_for_dem`, either decode detection events directly (as
+shown in [Every Deltakit code family](../examples/deltakit_codes.md)) or use a
+thin `compile_decoder_for_dem` wrapper (as in `benchmarks/common.py`). Switching
+noise models requires no changes to the surrounding pipeline (see
+[Sampling and Sinter](sampling.md)).
 
-## Where something else is better
+## Where another tool or mode is better
 
-- **Pauli noise alone, at scale:** Stim samples it faster on x86. Maestro gives
-  the same logical error rates (see [Pauli noise](../benchmarks/stabilizer.md)).
-- **Coherent noise on a small 2D code:** Maestro's statevector is faster than
-  its MPS on the rotated d=3 code, 2.0 ms a shot against 9.6 ms. Pass
-  `simulation_type=maestro.SimulationType.Statevector`.
-- **Strong coherent noise on codes with long-range connections, such as qLDPC
-  codes:** their entanglement is beyond what an MPS can hold, and the extended
-  stabilizer's cost climbs fast as the coherent part grows (see [Extended
-  stabilizer](../benchmarks/extended.md#what-it-costs)).
+- **Pure Pauli noise at scale:** Stim samples 1.4–2.6× faster on x86 with the
+  same logical error rates (see [Pauli noise against Stim](../benchmarks/stabilizer.md)).
+- **Coherent noise on a small 2D code (`d=3`):** Maestro's exact `Statevector`
+  is faster than MPS on 17 qubits (2.0 ms/shot vs. 9.6 ms/shot). Pass
+  `simulation_type=maestro.SimulationType.Statevector` to `MaestroBackend`.
+- **Strong coherent noise on long-range qLDPC codes:** Non-local connectivity
+  exceeds practical MPS bond dimensions, and the extended stabilizer's runtime
+  grows rapidly once coherent error rates approach stochastic gate error rates
+  (see [Extended stabilizer](../benchmarks/extended.md#what-it-costs)).

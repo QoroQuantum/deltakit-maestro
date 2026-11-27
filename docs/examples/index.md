@@ -6,9 +6,10 @@ Each guide breaks down a live script step by step alongside its build-time
 output, so every number and snippet matches the current code.
 
 :::{note} Running the examples locally
-Install the `examples` extra from the repository root and run any script directly:
+Clone the repository, install the `examples` extra, and run any script directly:
 
 ```bash
+git clone https://github.com/QoroQuantum/deltakit-maestro && cd deltakit-maestro
 pip install -e ".[examples]"
 python examples/example_stim_circuit.py
 ```
@@ -16,7 +17,8 @@ python examples/example_stim_circuit.py
 The notebook (`coherent_noise_d3.ipynb`) also requires `matplotlib` and Jupyter.
 Timings shown below are from a 12-core laptop; Stim's own sampler appears in a
 few guides only as an independent reference. The test suite also runs the
-Stim circuit, noise modes, and coherent noise scripts.
+Stim circuit, noise modes, custom noise model, and coherent noise scripts, plus
+the directional code script with fewer shots.
 :::
 
 ## Learning path
@@ -73,8 +75,9 @@ simulators, and how to attach a custom `maestro.NoiseModel`.
 
 ### 2. Scaling & Code Families
 
-Move from single circuits to multi-worker Sinter parameter sweeps and across
-Deltakit's topological and qLDPC code families.
+Move from single circuits to multi-worker Sinter parameter sweeps, across
+Deltakit's topological and qLDPC code families, and to a code built from its
+paper.
 
 ::::{grid} 1 1 2 2
 :gutter: 3
@@ -103,6 +106,18 @@ Deltakit's topological and qLDPC code families.
 ~20 s · `examples/example_deltakit_codes.py`
 :::
 
+:::{grid-item-card} 6. A directional code with iSWAP gates
+:link: directional_code
+:link-type: doc
+
+**Goal:** Run a qLDPC code for square grids, built from its paper, with `T1` decay.
+
+- The `[[48,12,4]]` N2E3N2 code on 96 qubits, compiled to iSWAP with Deltakit's SI1000 noise
+- `T1` decay shot by shot against its Pauli twirl, decoded alike with BP-OSD
+
+~75 s · `examples/example_directional_code.py` · needs a Maestro that runs `ISWAP`
+:::
+
 ::::
 
 ### 3. Coherent Noise & MPS Precision
@@ -113,7 +128,7 @@ coherent over-rotations and verify convergence with bond dimension χ.
 ::::{grid} 1 1 2 2
 :gutter: 3
 
-:::{grid-item-card} 6. Coherent noise on a repetition code
+:::{grid-item-card} 7. Coherent noise on a repetition code
 :link: coherent_noise
 :link-type: doc
 
@@ -125,7 +140,7 @@ coherent over-rotations and verify convergence with bond dimension χ.
 ~3 s · `examples/example_coherent_noise.py`
 :::
 
-:::{grid-item-card} 7. Bond dimension
+:::{grid-item-card} 8. Bond dimension
 :link: bond_dimension
 :link-type: doc
 
@@ -134,14 +149,14 @@ coherent over-rotations and verify convergence with bond dimension χ.
 - Noiseless truncation check (`simulation_type=MPS`, `noise_type="none"`)
 - Convergence sweep showing how under-resolved χ inflates coherent rates
 
-~50 s · `examples/example_bond_dimension.py`
+~20 s · `examples/example_bond_dimension.py`
 :::
 
 ::::
 
 ### Visual Notebook
 
-::::{card} 8. Coherent noise on a distance-3 surface code
+::::{card} 9. Coherent noise on a distance-3 surface code
 :link: coherent_noise_d3
 :link-type: doc
 
@@ -166,6 +181,7 @@ noise_modes
 custom_noise_model
 surface_code
 deltakit_codes
+directional_code
 coherent_noise
 bond_dimension
 coherent_noise_d3

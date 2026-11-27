@@ -29,7 +29,8 @@ the logical error rate falls as the code grows.
 
 ## The rotated d=3 surface code
 
-3 rounds, 600,000 coherent shots and 120 million twirl shots a point:
+3 syndrome rounds, with 600,000 coherent shots and 120 million Pauli-twirl shots
+per point:
 
 | p | Detection rate, coherent | Twirl | Ratio | LEP, coherent | Twirl | Ratio |
 |---:|---:|---:|---:|---:|---:|---:|
@@ -47,9 +48,11 @@ errors.
 
 ## Repetition codes, by distance
 
-d rounds, until 400 coherent logical errors or 400,000 shots, at two strengths,
-with 120 million twirl shots a point. At p=0.005, from d=11 on, too few logical
-errors fit in 400,000 shots to measure a ratio, so those points are left out:
+Each repetition code ran for `d` syndrome rounds until reaching 400 coherent
+logical errors or 400,000 shots per point, compared against 120 million
+Pauli-twirl shots per point. At `p=0.005` for `d ≥ 11`, fewer logical errors
+occur in 400,000 shots than needed for a reliable ratio, so those points are
+omitted:
 
 | Code | p | Detection rate, coherent | Twirl | Ratio | LEP, coherent | Twirl | Ratio |
 |:---|---:|---:|---:|---:|---:|---:|---:|
@@ -74,11 +77,13 @@ repetition codes against distance, where detection events stay flat and the
 logical error rate rises.
 ```
 
-The detection-event excess stays the same at every distance, 6–7% at p=0.01
-and 8% at p=0.005: round by round, coherent noise acts like Pauli noise a few
-percent stronger. A logical error needs about (d+1)/2 errors, so the excess
-compounds as the code grows. Fitting the logical error rate against distance,
-the factor Λ it falls by for every 2 of distance is:
+The detection-event excess stays nearly constant across distance—6–7% at
+`p=0.01` and ~8% at `p=0.005`—meaning that round by round, coherent noise acts
+like Pauli noise that is several percent stronger. Because a logical error
+requires roughly `(d + 1) / 2` faults, that per-round excess compounds as `d`
+grows. Fitting the logical error rate against distance gives the
+error-suppression factor Λ (the factor by which LEP drops for each `+2` step in
+distance):
 
 | p | Distances | Λ, coherent | Λ, twirl | Twirl ÷ coherent |
 |---:|:---|---:|---:|---:|

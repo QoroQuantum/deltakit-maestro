@@ -19,7 +19,8 @@ Demonstrates:
        the ``examples`` extra installs.
 
 Stability experiments and ``use_iswap_gates=True`` need a Deltakit cloud ``client``,
-so they are not shown. Coherent noise needs MPS, whose cost depends strongly on the
+so they are not shown; ``example_directional_code.py`` builds an iSWAP circuit
+in Stim instead. Coherent noise needs MPS, whose cost depends strongly on the
 code; see ``example_bond_dimension.py``.
 
 Usage:

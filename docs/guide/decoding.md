@@ -1,46 +1,54 @@
 # The decoder's detector error model
 
-Every task carries the detector error model (DEM) its decoder uses:
-`sampler.task.detector_error_model` from `compile_sampler`, or
-`as_sinter_task(...).detector_error_model`. It describes the noise Maestro
-simulates, overrides included, so the decoder always knows the strength of the
-noise it is decoding.
+A `stim.DetectorErrorModel` (DEM) lists independent fault mechanisms, their
+probabilities, and which detectors and logical observables each fault flips—the
+error prior consumed by QEC decoders such as PyMatching and BP-OSD.
+
+Every task created by `MaestroBackend` carries a matched DEM—accessible via
+`sampler.task.detector_error_model` on `compile_sampler()` or
+`as_sinter_task(...).detector_error_model`—that reflects the exact noise strength
+Maestro simulates, including keyword overrides, coherent rotations, and `T1`
+decay.
 
 ## The Pauli twirl of what is simulated
 
-The DEM is built from `twirled_circuit`: the circuit Maestro runs plus the Pauli
-twirl of every `maestro.NoiseModel` layer, placed after each gate as Maestro
-injects it:
+Because standard QEC decoders take a stochastic Pauli error graph as input, the
+DEM is computed from `backend.twirled_circuit(...)`—the executed circuit plus the
+exact Pauli twirl of each active `maestro.NoiseModel` layer inserted after every
+unitary gate:
 
-| Layer | Its twirl in the DEM |
+| Simulated `NoiseModel` layer | Pauli twirl inserted for the DEM |
 |---|---|
-| `p_1q`, `p_2q` depolarizing | the same `DEPOLARIZE1`, `DEPOLARIZE2` (exact) |
-| coherent over-rotation | `DEPOLARIZE1(coherent)` (exact) |
-| `T1` decay γ, on `DensityMatrix` and `MatrixProductOperator`, and on `Statevector` and `MatrixProductState` (the automatic choice for coherent noise) with the QCSim or Qiskit Aer engine (amplitude damping) | `PAULI_CHANNEL_1(γ/4, γ/4, (1-√(1-γ))²/4)` |
-| `T1` decay γ, on every other type and engine, `Stabilizer` included (reset to \|0⟩) | `PAULI_CHANNEL_1(γ/4, γ/4, γ/4)`, which dephases about twice as fast |
-| `readout_error` | composed with each measurement's own flip |
+| `p_1q`, `p_2q` gate depolarizing | Exact `DEPOLARIZE1(p_1q)`, `DEPOLARIZE2(p_2q)` |
+| Coherent over-rotation (`coherent`, either `coherent_signs`) | Exact single-gate twirl `DEPOLARIZE1(coherent)` |
+| `T1` decay γ under amplitude damping (`DensityMatrix`, `MatrixProductOperator`, or QCSim / Qiskit Aer `Statevector` and `MatrixProductState`) | `PAULI_CHANNEL_1(γ/4, γ/4, (1-√(1-γ))²/4)` |
+| `T1` decay γ under probabilistic reset (`Stabilizer` and all other simulation types / engines) | `PAULI_CHANNEL_1(γ/4, γ/4, γ/4)` (dephases roughly twice as fast as amplitude damping) |
+| `readout_error` override | Composed onto each measurement's existing flip probability (`p_own + p_ro - 2·p_own·p_ro`) |
 
-For `'pauli'` without overrides the DEM is the input circuit's own. For
-`'none'`, which simulates no noise, the decoder keeps the input circuit's DEM as
-its prior.
+For `noise_type='pauli'` without overrides, the DEM is simply the input circuit's
+own DEM. For `noise_type='none'` (noiseless simulation), the task retains the
+input circuit's original DEM so decoders still have valid edge weights if called.
 
-## The twirl as a baseline
+## Using `twirled_circuit` as a baseline
 
-`twirled_circuit` returns that circuit. Sampling it, with the default `'pauli'`,
-which runs a circuit's own noise as it is, gives the Pauli-twirled baseline:
+Calling `backend.twirled_circuit(noisy, ...)` returns that Pauli-twirled
+`stim.Circuit` directly. Sampling it with the default `noise_type='pauli'` runs
+fast Pauli frames and provides the exact Pauli-twirled baseline for isolating
+non-Pauli effects:
 
 ```python
-coherent = backend.compile_sampler(noisy, noise_type='coherent', seed=1)
-twirl = backend.compile_sampler(backend.twirled_circuit(noisy, noise_type='coherent'), seed=1)
+coherent = backend.compile_sampler(noisy, noise_type="coherent", seed=1)
+twirl = backend.compile_sampler(backend.twirled_circuit(noisy, noise_type="coherent"), seed=1)
 ```
 
-Both are decoded with the same DEM, so the gap between a `'coherent'` run and a
-run of its twirled circuit is the effect of coherence alone. See [Coherent
-noise](coherent_noise.md).
+Both samplers produce identical `task.detector_error_model`s, so any difference
+in detection-event rates or decoded logical error probabilities between `coherent`
+and `twirl` comes purely from multi-gate coherent interference (see
+[Coherent noise](coherent_noise.md)).
 
 ## Decoding with your own decoder
 
-Build the decoder from the task's DEM:
+Always construct external decoders from `sampler.task.detector_error_model`:
 
 ```python
 import pymatching
@@ -49,15 +57,27 @@ sampler = backend.compile_sampler(noisy)
 matcher = pymatching.Matching.from_detector_error_model(sampler.task.detector_error_model)
 ```
 
-Don't build it from another Stim conversion of the same Deltakit circuit.
-Deltakit's `PyMatchingDecoder.construct_decoder_and_stim_circuit` orders gates
-and detectors differently from `as_stim_circuit()`, so its decoder doesn't match
-the detection events Maestro returns.
+:::{warning} Don't mix separate Deltakit Stim conversions
+Do not decode Maestro's detection events using a decoder built via Deltakit's
+`PyMatchingDecoder.construct_decoder_and_stim_circuit()`. That helper orders
+gates and detectors differently from `circuit.as_stim_circuit()`, so its detector
+indices will not match the shots returned by Maestro.
+:::
 
 ## Codes whose errors aren't graphlike
 
-The DEM is decomposed into graphlike errors for matching decoders where it can
-be. qLDPC codes such as Deltakit's `BivariateBicycleCode` have errors that
-can't be, so their DEM is left whole. Decode those with a decoder such as
-BP-OSD, as [example_deltakit_codes.py](../examples/deltakit_codes.md) does with
-`ldpc` on the [[72,12,6]] bivariate bicycle code.
+By default, `as_sinter_task()` calls `detector_error_model(decompose_errors=True)`
+so matching decoders like PyMatching receive graphlike (at most two-detector)
+fault edges. High-rate qLDPC codes—such as Deltakit's `BivariateBicycleCode`—have
+faults that flip three or more detectors without graphlike decompositions. When
+`decompose_errors=True` raises `ValueError`, `MaestroBackend` automatically falls
+back to the undecomposed `detector_error_model()`.
+
+To decode non-graphlike codes:
+
+- Pass `decoder=None` to `compile_sampler()` and decode the detection events
+  with a general linear/hypergraph decoder such as `ldpc.BpOsdDecoder`, as shown
+  in [Every Deltakit code family](../examples/deltakit_codes.md); or
+- Wrap your decoder in a `sinter.Decoder` subclass implementing
+  `compile_decoder_for_dem` and pass it to `sinter_decoders(decoder=...)` (see
+  `benchmarks/common.py` for BP-OSD and BP-LSD examples).

@@ -1,98 +1,119 @@
 # Noise
 
-`MaestroBackend` reads the noise from the circuit, so you don't build a
-`maestro.NoiseModel`. Maestro runs the circuit's own Stim noise, and
-`noise_type` and the noise keywords say what to add to it or replace.
-[examples/example_noise_modes.py](../examples/noise_modes.md) shows each step
-on a Deltakit circuit and a Stim-generated one.
+`MaestroBackend` inspects the noise instructions already inside your Deltakit or
+Stim circuit, so you do not need to build a `maestro.NoiseModel` manually for
+standard runs. Maestro executes in-circuit Stim noise directly, while
+`noise_type` and optional keyword arguments let you replace gate noise with
+coherent over-rotations, override error rates, or add `T1` relaxation. See
+[Noise modes](../examples/noise_modes.md) for a live walkthrough of every mode on
+both Deltakit and Stim circuits.
 
 ## The circuit's own noise
 
-Maestro executes Stim's Pauli noise channels (`DEPOLARIZE1/2`, `X/Y/Z_ERROR`,
-`PAULI_CHANNEL_1/2`) and measurement flips (`M(p)`) natively in the circuit. So
-with the default `noise_type='pauli'` and no overrides, a noisy circuit (SI1000,
-for example) runs with exactly its own noise.
+Maestro natively executes Stim's Pauli error channels (`DEPOLARIZE1`,
+`DEPOLARIZE2`, `X_ERROR`, `Y_ERROR`, `Z_ERROR`, `PAULI_CHANNEL_1`,
+`PAULI_CHANNEL_2`) and noisy measurements (`M(p)` and its `MX`/`MY`/`MR`
+variants). With the default `noise_type='pauli'` and no keyword overrides, a
+noisy circuit (such as Deltakit's `SI1000Noise`) runs as-is without modification.
 
 ## Noise types
 
-`noise_type` controls how errors are realised:
+`noise_type` controls how gate and circuit errors are realised:
 
-| `noise_type` | Gate & circuit errors |
-|---|---|
-| `'pauli'` | exact in-circuit Stim Pauli & readout noise (or replacement gate noise when `p_1q`/`p_2q` are overridden, and readout when `readout_error` is), sampled on Pauli frames |
-| `'coherent'` | gate depolarizing replaced by isotropic coherent over-rotation, ε = 2·arcsin√p about a body diagonal after every gate; idle, reset and readout noise kept |
-| `'full'` | circuit noise and coherent over-rotation both |
-| `'none'` | none (noiseless) |
+| `noise_type` | Gate noise | Idle, reset & readout noise | Default simulator |
+|---|---|---|---|
+| `'pauli'` (default) | In-circuit Stim gate noise (or `NoiseModel` depolarizing if `p_1q`/`p_2q` are overridden) | Kept in circuit (readout moved to `NoiseModel` only if `readout_error` is overridden) | `Stabilizer` (Pauli frames) |
+| `'coherent'` | Gate depolarizing stripped and replaced by isotropic coherent over-rotation (`ε = 2·arcsin√p` about a Bloch body diagonal after every gate) | Kept in circuit | `MatrixProductState` |
+| `'full'` | Keeps Pauli gate noise **and** adds the coherent over-rotation on top | Kept in circuit | `MatrixProductState` |
+| `'none'` | All circuit and model noise removed (`circuit.without_noise()`) | Removed | `Stabilizer` |
 
-Readout error applies in every mode except `'none'`. [Coherent
-noise](coherent_noise.md) describes the over-rotation in more detail.
+See [Coherent noise](coherent_noise.md) for details on how unitary over-rotations
+are parameterized and calibrated.
 
-## Overriding the rates
+## Overriding and extending rates
 
-The noise keywords override or extend the rates read from the circuit:
+Pass keyword arguments to `simulate()`, `compile_sampler()`, `as_sinter_task()`,
+or `twirled_circuit()` to override extracted circuit rates or add hardware noise
+layers:
 
-| Keyword | Meaning |
-|---|---|
-| `p_1q` | depolarizing probability after single-qubit gates |
-| `p_2q` | two-qubit depolarizing probability after two-qubit gates |
-| `readout_error` | symmetric measurement flip probability |
-| `t1` | per-gate `T1` decay probability γ |
-| `coherent` | infidelity of the coherent over-rotation; defaults to `p_2q` |
-| `coherent_signs` | `'random'` (default): each qubit's over-rotation direction drawn once per shot; `'fixed'`: the same direction on every qubit in every shot. Needs a Maestro after 0.3.16 |
+| Keyword | Meaning | Accepted in `noise_type` |
+|---|---|---|
+| `p_1q` | Single-qubit depolarizing probability after 1Q gates | `'pauli'`, `'full'` |
+| `p_2q` | Two-qubit depolarizing probability after 2Q gates (also fallback default for `coherent`) | `'pauli'`, `'coherent'`, `'full'` |
+| `readout_error` | Symmetric measurement bit-flip probability | `'pauli'`, `'coherent'`, `'full'` |
+| `t1` | Per-gate `T1` relaxation probability γ | `'pauli'`, `'coherent'`, `'full'` |
+| `coherent` | Per-qubit coherent over-rotation infidelity after every gate (defaults to `p_2q`) | `'coherent'`, `'full'` |
+| `coherent_signs` | `'random'` (default, per-qubit axis drawn once per shot) or `'fixed'` (`(+1,+1,+1)/√3` on every qubit and shot; requires Maestro > 0.3.16) | `'coherent'`, `'full'` |
 
 ```python
-backend.simulate(noisy, 1000, noise_type='full', coherent=0.002, t1=1e-4)
+backend.simulate(noisy, shots=1000, noise_type="full", coherent=0.002, t1=1e-4)
 ```
 
-Unknown keywords raise `TypeError`, and keywords the `noise_type` never reads
-raise `ValueError`, before anything is sampled: `'pauli'` doesn't read
-`coherent`, `'coherent'` doesn't read `p_1q`, and `'none'` reads none of them.
+Invalid arguments fail fast before any sampling begins:
 
-`coherent` sets the strength of the over-rotation that `'coherent'` puts in
-place of the gate noise and `'full'` adds to it. `t1` adds `T1` decay to
-whatever runs, after every gate: `DensityMatrix` and `MatrixProductOperator`
-apply amplitude damping γ, `Statevector` and `MatrixProductState` draw one of its
-branches each shot on the QCSim and Qiskit Aer engines, and every other
-simulation type and engine resets the qubit to |0⟩ with probability γ.
+- Unknown keyword names raise `TypeError`.
+- Keywords unused by the chosen `noise_type` raise `ValueError` (for example,
+  `coherent` or `coherent_signs` with `noise_type='pauli'`, `p_1q` with
+  `noise_type='coherent'`, or any keyword with `noise_type='none'`).
 
-## When the gate noise is replaced
+`t1` applies relaxation of strength γ after every gate: `DensityMatrix` and
+`MatrixProductOperator` apply amplitude damping γ; `Statevector` and
+`MatrixProductState` sample one amplitude-damping trajectory branch per shot on
+the QCSim and Qiskit Aer engines; and all other simulation types and engines
+(including `Stabilizer`) reset the qubit to `|0⟩` with probability γ.
 
-When `noise_type` is `'coherent'`, or a Pauli rate (`p_1q`, `p_2q`,
-`readout_error`) is overridden, the circuit's **gate noise** is removed with
-{func}`~deltakit_maestro.strip_gate_noise` and the `maestro.NoiseModel`
-supplies its replacement: the coherent over-rotation for `'coherent'`, and
-otherwise depolarizing at the overridden rates:
+## How gate noise is separated from idle noise
 
-| Stim (from Deltakit) | `maestro.NoiseModel` |
+Whenever `noise_type='coherent'` is selected—or when `p_1q`, `p_2q`, or
+`readout_error` is overridden—`MaestroBackend` removes the circuit's existing
+after-gate depolarizing channels with {func}`~deltakit_maestro.strip_gate_noise`
+so the `maestro.NoiseModel` can supply the replacement without double-counting:
+
+| Original Stim instruction | Replacement on `maestro.NoiseModel` |
 |---|---|
-| `DEPOLARIZE2(p)` after two-qubit gates | `set_2q_depolarizing` on each pair |
-| `DEPOLARIZE1(p)` after single-qubit gates | `set_all_1q_gate_depolarizing` |
-| `M(p)`, only when `readout_error=` is overridden | `set_all_readout_error` |
+| `DEPOLARIZE2(p)` immediately following 2Q gates | `set_2q_depolarizing` on each active 2Q pair (or coherent rotation) |
+| `DEPOLARIZE1(p)` immediately following 1Q gates | `set_all_1q_gate_depolarizing` (or coherent rotation) |
+| `M(p)` measurement flip (stripped **only** if `readout_error=` is passed) | `set_all_readout_error` |
 
-Gate noise is the depolarizing whose qubit's latest operation was a gate of the
-same arity. Deltakit places it after the next `TICK`, merged with the idle noise
-of other qubits, so one instruction's targets are split: gate noise goes, idle
-noise stays. Idle, reset (`X_ERROR`) and measurement (`M(p)`) noise always stay
-in the circuit, and the rates come from the stripped instructions themselves. A
-warning is raised if they differ across gates, since one rate replaces them
-all. Only `DEPOLARIZE1/2` is treated as gate noise; other channels after gates
-(`X_ERROR`, for example) stay in the circuit.
+A `DEPOLARIZE1` or `DEPOLARIZE2` target counts as gate noise if that qubit's most
+recent operation was a unitary gate (other than `I` or `II`) of the same arity with no
+intervening noise. Deltakit places gate noise after the next `TICK`, merged into
+the same instruction as idle noise on spectator qubits, so `strip_gate_noise()`
+splits the targets within that instruction:
+
+```text
+# Before strip_gate_noise (qubit 0 just ran H; qubit 1 was idle):
+H 0
+TICK
+DEPOLARIZE1(0.001) 0 1
+
+# After strip_gate_noise (gate noise on qubit 0 removed; idle noise on qubit 1 kept):
+H 0
+TICK
+DEPOLARIZE1(0.001) 1
+```
+
+Reset noise (`X_ERROR`), un-overridden measurement flips (`M(p)`), idle noise,
+and non-depolarizing channels after gates all stay in the circuit. If a circuit
+contains multiple distinct 1Q gate rates, 2Q gate rates, or readout flip rates,
+{func}`~deltakit_maestro.noise_params_from_stim` emits a warning because a single
+uniform rate replaces them.
 
 ## Working with the noise directly
 
-The functions `MaestroBackend` uses are public, for looking at a circuit's noise
-yourself:
+All noise-translation helpers used by `MaestroBackend` are public so you can
+inspect extracted rates or seed a custom `maestro.NoiseModel`:
 
 ```python
 from deltakit_maestro import build_noise_model, noise_params_from_stim, strip_gate_noise, to_stim
 
-stim_circuit = to_stim(noisy)                 # a Deltakit SI1000(p=0.01) circuit
+stim_circuit = to_stim(noisy)                 # convert Deltakit SI1000(p=0.01) circuit
 rates = noise_params_from_stim(stim_circuit)  # {'p_1q': 0.001, 'p_2q': 0.01, 'readout_error': 0.05}
-clean_gates = strip_gate_noise(stim_circuit)  # the circuit without its gate noise
-model = build_noise_model(clean_gates, 'coherent', p_2q=rates['p_2q'])
+clean_gates = strip_gate_noise(stim_circuit)  # remove gate depolarizing, keep idle/reset/readout
+model = build_noise_model(clean_gates, "coherent", p_2q=rates["p_2q"])
 ```
 
-The [API reference](../api.rst) lists their arguments, and
-[Custom Maestro noise model](../examples/custom_noise_model.md) shows how to
-customize per-qubit and per-coupler channels on the resulting `maestro.NoiseModel`
-and sample it with `MaestroCompiledSampler` and `MaestroSinterSampler`.
+See the [API reference](../api.rst) for full signatures, and
+[Custom Maestro noise model](../examples/custom_noise_model.md) for customizing
+per-qubit rates, asymmetric readout, and ZZ crosstalk on the resulting
+`maestro.NoiseModel`.

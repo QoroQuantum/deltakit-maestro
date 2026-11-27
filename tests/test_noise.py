@@ -112,6 +112,15 @@ def test_every_two_qubit_gate_gets_two_qubit_noise():
     assert _two_qubit_pairs(circuit) == {(0, 1), (2, 3), (4, 5), (6, 7)}
 
 
+def test_two_qubit_identity_is_an_idle():
+    # Maestro runs II, like I, as an idle: no gate noise follows it.
+    circuit = stim.Circuit("R 0 1\nII 0 1\nDEPOLARIZE2(0.1) 0 1\nM 0 1")
+    assert strip_gate_noise(circuit) == circuit
+    assert _two_qubit_pairs(circuit) == set()
+    twirled = pauli_twirl_circuit(circuit, "pauli", p_2q=0.2, t1=0.01)
+    assert twirled == circuit
+
+
 def test_twirl_without_layers_is_the_circuit(si1000):
     circuit = to_stim(si1000)
     assert pauli_twirl_circuit(circuit, "pauli") == circuit

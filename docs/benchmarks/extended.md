@@ -36,22 +36,23 @@ noise](../guide/coherent_noise.md)). Its Pauli twirl replaces the over-rotation
 by `DEPOLARIZE1(5e-4)`. Every run is decoded with the twirl's detector error
 model, as on [Coherent noise against its Pauli twirl](coherent.md).
 
-In short: on the rotated d=3 code, where Maestro's exact statevector runs
-too, the extended stabilizer agrees with it at every tolerance tried in this
-case, and from a tolerance of 3×10⁻⁴ in the hardest case, coherent noise
-only. Past the statevector, a coherent part a quarter the size of the Pauli
-noise gives 5–9% more detection events than its twirl on surface codes up to
-d=7, and 9% more on the [[72,12,6]] bivariate bicycle code. The logical error
-rate rises more, by 10% at d=3 and by at least 16% at d=5, so the twirl
-overstates how fast it falls with distance. A shot takes from 15 ms at d=3 to
-15 s at d=7 and 4 minutes on [[72,12,6]], and the larger codes need a tighter
-tolerance than d=3.
+In short: on the rotated `d=3` surface code—small enough for Maestro's exact
+statevector—the extended stabilizer agrees at every tested tolerance under
+Pauli + weak coherent noise, and from tolerance `3×10⁻⁴` downward even under
+pure coherent gate noise. Beyond statevector scale, adding a coherent error a
+quarter the size of two-qubit Pauli gate noise produces **5–9% more detection
+events** than its Pauli twirl on surface codes up to `d=7` and **9% more** on
+the `[[72,12,6]]` bivariate bicycle code. Decoded logical error rates rise even
+more—by 10% at `d=3` and at least 16% at `d=5`—showing again that the Pauli
+twirl overstates distance scaling. Per-shot runtime ranges from 15 ms at `d=3`
+to 15 s at `d=7` and 4.2 minutes on `[[72,12,6]]`, and larger codes require
+tighter amplitude tolerances than `d=3`.
 
 ## Against the exact statevector
 
-The rotated d=3 surface code has 17 qubits, so Maestro's exact statevector
-runs it too. 100,000 shots of each, with independent seeds, each z-score against
-the one statevector run:
+The rotated `d=3` surface code uses 17 qubits, allowing direct validation
+against Maestro's exact statevector (100,000 shots per run with independent
+seeds; `z`-scores compare each tolerance against the statevector reference):
 
 Pauli noise plus coherent 5×10⁻⁴:
 
@@ -73,7 +74,13 @@ Coherent over-rotations only, of strength p=0.002:
 | tolerance 3×10⁻⁴ | 0.07265 | −0.8 | 0.0235 | −0.3 | 39 |
 | tolerance 10⁻⁴ | 0.07284 | −0.1 | 0.0237 | −0.0 | 73 |
 
-![The extended stabilizer's detection rate over the statevector's against the tolerance, and coherent over twirl on each code](figures/extended.png)
+```{figure} figures/extended.png
+:alt: The extended stabilizer's detection rate over the statevector's against the tolerance, and coherent over twirl on each code
+
+Left: extended stabilizer detection-event rate relative to the exact statevector
+across amplitude tolerances on `d=3`. Right: coherent over Pauli-twirl ratio
+across surface codes (`d=3, 5, 7`) and `[[72,12,6]]`.
+```
 
 Pruning drops error branches, and in every run here a tighter tolerance gave
 as many errors or more: a loose one moves a result toward the Pauli twirl. With

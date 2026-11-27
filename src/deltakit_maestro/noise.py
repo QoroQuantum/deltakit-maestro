@@ -38,18 +38,26 @@ NOISE_KEYS = ("p_1q", "p_2q", "readout_error", "t1", "coherent", "coherent_signs
 COHERENT_SIGNS = ("random", "fixed")
 
 _MEASUREMENTS = {"M", "MZ", "MX", "MY", "MR", "MRZ", "MRX", "MRY"}
+# Stim's identities, which Maestro runs as idles: a NoiseModel adds no gate noise after them.
+_IDLES = {"I", "II"}
 
 
 def noise_params_from_stim(noisy: stim.Circuit) -> dict[str, float]:
-    """Read the gate and readout error rates out of a noisy Stim circuit.
+    """Extract gate depolarizing and readout flip rates from a noisy ``stim.Circuit``.
 
-    The gate rates are those of the depolarizing that ``strip_gate_noise``
-    removes. Warns if the circuit has several rates for one of them, since a
-    single rate replaces them all.
+    Gate error rates come from the after-gate ``DEPOLARIZE1`` and ``DEPOLARIZE2``
+    targets identified by :func:`strip_gate_noise` (selecting the most frequent
+    rate, breaking ties toward the larger rate). Readout error comes from the
+    maximum ``M(p)``-family measurement flip argument. Emits a ``UserWarning`` if
+    multiple distinct rates exist for the same category, since a single uniform
+    rate replaces them.
+
+    Args:
+        noisy: Input ``stim.Circuit`` containing Stim noise instructions.
 
     Returns:
-        ``{'p_1q', 'p_2q', 'readout_error'}``, ready to splat into
-        ``build_noise_model``.
+        Dictionary ``{'p_1q', 'p_2q', 'readout_error'}`` ready to unpack into
+        :func:`build_noise_model`.
     """
     _, gate_rates = _split_gate_noise(noisy)
     readout = {
@@ -81,19 +89,24 @@ def _dominant(rates: Counter) -> float:
 
 
 def strip_gate_noise(noisy: stim.Circuit, readout: bool = False) -> stim.Circuit:
-    """``noisy`` without the depolarizing that follows its gates.
+    """Return ``noisy`` without the ``DEPOLARIZE1``/``DEPOLARIZE2`` channels following gates.
 
-    A ``DEPOLARIZE1`` or ``DEPOLARIZE2`` target is gate noise if its qubit's
-    latest operation was a gate of the same arity that no noise has followed
-    yet. Deltakit puts it after the next ``TICK``, merged with the idle noise
-    of the other qubits, so the targets of one instruction are split: gate
-    noise goes, idle noise stays. Resets, measurements and every other noise
-    channel stay too. Returns a flattened circuit.
+    A ``DEPOLARIZE1`` or ``DEPOLARIZE2`` target is classified as gate noise if
+    its qubit's most recent operation was a unitary gate (other than ``I`` or
+    ``II``) of the same arity with no intervening noise. Deltakit places gate
+    noise after the next ``TICK``, merged into the same instruction as idle noise
+    on other qubits; ``strip_gate_noise`` splits each instruction's targets so
+    gate noise is removed while idle, reset, measurement, and non-depolarizing
+    channels stay intact. Returns a flattened circuit (``REPEAT`` blocks unrolled).
 
     Args:
-        noisy: The Stim circuit.
-        readout: Also remove measurement flips ``M(p)``, for when a
-            ``NoiseModel`` supplies the readout error instead.
+        noisy: Input ``stim.Circuit``.
+        readout: If ``True``, also strip measurement flip probabilities from
+            ``M(p)``-family instructions so a ``maestro.NoiseModel`` can supply
+            readout error instead.
+
+    Returns:
+        Flattened ``stim.Circuit`` with after-gate depolarizing targets removed.
     """
     return _split_gate_noise(noisy, readout)[0]
 
@@ -134,7 +147,7 @@ def _split_gate_noise(
         else:
             out.append(inst)
 
-        if gate.is_unitary and name != "I":
+        if gate.is_unitary and name not in _IDLES:
             arity = 2 if gate.is_two_qubit_gate else 1
             for i in range(0, len(targets), arity):
                 qubits = [t.value for t in targets[i : i + arity]]
@@ -161,27 +174,28 @@ def build_noise_model(
     """Build a ``maestro.NoiseModel`` for ``circuit``.
 
     Args:
-        circuit: Stim circuit; supplies the qubit count and the two-qubit
-            gate pairs that carry two-qubit depolarizing.
-        noise_type: How gate errors are realised. ``'pauli'``: stochastic
-            depolarizing. ``'coherent'``: isotropic coherent over-rotations
-            (ε = 2·arcsin√p about a body diagonal after every gate).
-            ``'full'``: both. ``'none'``: no noise at all.
+        circuit: ``stim.Circuit`` supplying the qubit count and the two-qubit
+            gate pairs that receive two-qubit depolarizing noise.
+        noise_type: How gate errors are realised: ``'pauli'`` (stochastic
+            depolarizing), ``'coherent'`` (isotropic coherent over-rotations of
+            angle ``2 * arcsin(sqrt(p))`` about a Bloch body diagonal after every
+            gate), ``'full'`` (both Pauli and coherent), or ``'none'`` (empty model).
         p_1q: Depolarizing probability after single-qubit gates.
         p_2q: Two-qubit depolarizing probability after two-qubit gates.
         readout_error: Symmetric measurement flip probability.
         t1: Per-gate ``T1`` decay probability γ. ``DensityMatrix`` and
-            ``MatrixProductOperator`` apply amplitude damping γ, and
-            ``Statevector`` and ``MatrixProductState`` draw one of its branches
-            each shot on the QCSim and Qiskit Aer engines. Every other
-            simulation type and engine resets the qubit to ``|0⟩`` with
-            probability γ.
-        coherent: Infidelity of the coherent over-rotation, applied per qubit
-            after every gate, one- or two-qubit. Defaults to ``p_2q``.
-        coherent_signs: ``'random'``: each qubit's over-rotation direction is
-            drawn once per shot, so the shots average over it. ``'fixed'``:
-            every qubit over-rotates the same way in every shot, as on one
-            device whose gates all overshoot. Needs a Maestro after 0.3.16.
+            ``MatrixProductOperator`` apply amplitude damping γ; ``Statevector``
+            and ``MatrixProductState`` sample one trajectory branch per shot on
+            the QCSim and Qiskit Aer engines; all other simulation types and
+            engines reset the qubit to ``|0⟩`` with probability γ.
+        coherent: Per-qubit infidelity of the coherent over-rotation applied
+            after every one- and two-qubit gate. Defaults to ``p_2q``.
+        coherent_signs: ``'random'`` (default) draws each qubit's body-diagonal
+            axis once per shot; ``'fixed'`` rotates every qubit about
+            ``(+1, +1, +1) / sqrt(3)`` in every shot (requires Maestro > 0.3.16).
+
+    Returns:
+        Configured ``maestro.NoiseModel`` instance.
     """
     if noise_type not in NOISE_TYPES:
         raise ValueError(f"noise_type must be one of {NOISE_TYPES}, got {noise_type!r}")
@@ -226,22 +240,35 @@ def pauli_twirl_circuit(
     coherent_signs: str = "random",
     amplitude_damping: bool = False,
 ) -> stim.Circuit:
-    """``circuit`` plus the Pauli twirl of ``build_noise_model``'s layers.
+    """Return ``circuit`` with the Pauli twirl of :func:`build_noise_model`'s layers inserted.
 
-    Takes the same arguments as ``build_noise_model`` and places each channel
-    where Maestro injects it: after every gate except ``I``, which Maestro
-    runs as an idle. The circuit's own Stim noise is kept. The twirl is exact
-    for the Pauli layers; the coherent over-rotation twirls to
-    ``DEPOLARIZE1(coherent)`` whichever its ``coherent_signs``. ``T1`` decay γ twirls to
-    ``PAULI_CHANNEL_1(γ/4, γ/4, γ/4)``, the reset to ``|0⟩`` with probability γ
-    that ``Stabilizer`` and the other simulation types that draw no channel
-    from the state run.
+    Places each twirled Pauli channel immediately after every unitary gate
+    (except ``I`` and ``II``, which Maestro treats as idles), matching where
+    Maestro injects ``NoiseModel`` channels at runtime. Existing Stim noise in
+    ``circuit`` is preserved (with ``readout_error`` composed onto ``M(p)``
+    flips). Coherent over-rotations twirl to ``DEPOLARIZE1(coherent)``
+    regardless of ``coherent_signs``.
 
     Args:
-        amplitude_damping: Twirl ``T1`` as amplitude damping γ instead, to
-            ``PAULI_CHANNEL_1(γ/4, γ/4, (1-√(1-γ))²/4)``, as ``DensityMatrix``
-            and ``MatrixProductOperator`` simulate it, and ``Statevector`` and
-            ``MatrixProductState`` on the QCSim and Qiskit Aer engines.
+        circuit: Base ``stim.Circuit`` to augment.
+        noise_type: One of ``'pauli'``, ``'coherent'``, ``'full'``, or ``'none'``.
+        p_1q: Single-qubit gate depolarizing probability.
+        p_2q: Two-qubit gate depolarizing probability.
+        readout_error: Additional symmetric measurement flip probability.
+        t1: Per-gate ``T1`` decay probability γ.
+        coherent: Coherent over-rotation infidelity (defaults to ``p_2q``).
+        coherent_signs: ``'random'`` or ``'fixed'`` (validated for consistency;
+            both share the same Pauli twirl).
+        amplitude_damping: If ``True``, twirl ``T1`` as amplitude damping
+            ``PAULI_CHANNEL_1(γ/4, γ/4, (1-√(1-γ))²/4)`` (matching
+            ``DensityMatrix``, ``MatrixProductOperator``, and QCSim/Qiskit Aer
+            ``Statevector``/``MatrixProductState``). If ``False`` (default),
+            twirl ``T1`` as a probabilistic reset ``PAULI_CHANNEL_1(γ/4, γ/4, γ/4)``
+            (matching ``Stabilizer`` and other engines).
+
+    Returns:
+        A ``stim.Circuit`` whose detector error model matches the Pauli twirl of
+        the simulated noise.
     """
     if noise_type not in NOISE_TYPES:
         raise ValueError(f"noise_type must be one of {NOISE_TYPES}, got {noise_type!r}")
@@ -264,7 +291,7 @@ def pauli_twirl_circuit(
             out.append(name, targets, own + readout_error - 2 * own * readout_error)
             continue
         gate = stim.gate_data(name)
-        if not gate.is_unitary or name == "I":
+        if not gate.is_unitary or name in _IDLES:
             out.append(inst)
             continue
         # Maestro injects noise after each gate, so split the instruction.
@@ -298,7 +325,7 @@ def _two_qubit_pairs(circuit: stim.Circuit) -> set[tuple[int, int]]:
     pairs = set()
     for inst in circuit.flattened():
         gate = stim.gate_data(inst.name)
-        if gate.is_unitary and gate.is_two_qubit_gate:
+        if gate.is_unitary and gate.is_two_qubit_gate and inst.name not in _IDLES:
             qubits = [t.value for t in inst.targets_copy()]
             pairs.update(zip(qubits[::2], qubits[1::2]))
     return pairs

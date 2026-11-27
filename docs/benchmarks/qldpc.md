@@ -105,12 +105,16 @@ four decoders:
 | [[144,12,12]] | 0.0015 | LSD-CS 2, 100 iterations | 0.1750 | +30 −7 | 4.25 | 0.7 |
 | [[144,12,12]] | 0.0015 | LSD-0, 100 iterations | 0.1975 | +36 −4 | 4.24 | 0.7 |
 
-"Against OSD-CS 7" counts the shots only that decoder failed, then those only
-OSD-CS 7 failed. 4,000, 3,000 and 400 shots, with 30 workers on [[72,12,6]] and
-16 on [[144,12,12]], whose OSD-CS 7 decoder doesn't fit in memory 30 times
-over. LSD-CS 2 is the most accurate of the fast decoders at the same speed.
-`sinter_decoders` takes any Sinter decoder with `compile_decoder_for_dem`; the
-benchmark builds one for `ldpc`'s BP-OSD and BP-LSD in `benchmarks/common.py`.
+"Against OSD-CS 7" (`+a −b`) reports the number of shots where the faster
+decoder failed while OSD-CS 7 succeeded (`+a`), followed by the shots where
+OSD-CS 7 failed while the faster decoder succeeded (`−b`), evaluated over 4,000
+shots (`p=0.001`), 3,000 shots (`p=0.0015` on `[[72,12,6]]`), and 400 shots
+(`[[144,12,12]]`). Runs used 30 workers on `[[72,12,6]]` and 16 workers on
+`[[144,12,12]]` (where 30 copies of OSD-CS 7 would exceed system RAM). LSD-CS 2
+achieves the lowest failure rate among the fast decoders at virtually the same
+speed. `sinter_decoders()` accepts any `sinter.Decoder` implementing
+`compile_decoder_for_dem`; see `benchmarks/common.py` for Sinter-compatible
+wrappers around `ldpc`'s BP-OSD and BP-LSD decoders.
 
 ## What it costs
 

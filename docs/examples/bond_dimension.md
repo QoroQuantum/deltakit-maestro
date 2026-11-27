@@ -94,6 +94,10 @@ agree within error bars.
      and `noise_type="none"`.
   2. **Convergence check:** double `χ` until the coherent detection-event rate
      stabilizes within statistical uncertainty.
+- On QCSim CPU MPS, circuits with 26 or more qubits whose active qubits define
+  `QUBIT_COORDS` are automatically ordered column by column with fixed routing
+  so wider 2D patches avoid swap-induced bond growth (see
+  [Bond dimension](../guide/bond_dimension.md)).
 - **Next:** Explore the [Coherent noise on a distance-3 surface code](coherent_noise_d3.ipynb)
   notebook for full plots of the `χ` check, logical error sweep, and
   per-detector excess rates.

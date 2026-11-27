@@ -12,11 +12,11 @@ run, with Pauli noise as part of it.
 
 ## Logical error rates
 
-Under `sinter.collect`, each rotated surface code memory experiment (d=3, 5
-and 7, d rounds) was sampled twice, by Stim, as sinter does by default, and by
-Maestro, through `as_sinter_task`, and both were decoded by PyMatching with the
-circuit's own detector error model. Up to 50 million shots or 5,000 logical
-errors a point, under three Deltakit noise models:
+Using `sinter.collect`, rotated surface code Z-memory experiments (`d=3, 5, 7`,
+`d` syndrome rounds) were sampled both by Stim directly and by Maestro via
+`as_sinter_task()`, then decoded identically by PyMatching using the circuit's
+own detector error model. Each point ran to 50 million shots or 5,000 logical
+errors under three Deltakit noise models:
 
 - **SI1000**, superconducting-inspired: two-qubit gates p, single-qubit gates
   and idling p/10, readout 5p, reset and idling during readout and reset 2p.

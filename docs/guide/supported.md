@@ -1,55 +1,80 @@
 # Supported circuits and gotchas
 
-## Circuits
+## Supported circuits
 
-`circuit` is a Deltakit `Circuit` or a `stim.Circuit`. A Deltakit circuit is
-converted with `Circuit.as_stim_circuit()`, the only Deltakit API this package
-uses. Every Deltakit code family runs through the backend unchanged: repetition,
-rotated and unrotated planar, toric, and bivariate bicycle codes (see
-[example_deltakit_codes.py](../examples/deltakit_codes.md)).
+`MaestroBackend` accepts any Deltakit `Circuit` (converted via
+`Circuit.as_stim_circuit()`, the only Deltakit API this package calls) or any
+compatible `stim.Circuit`. Every CSS memory code family in Deltakit runs
+unchanged:
 
-Deltakit's stability experiments and `use_iswap_gates=True` need a Deltakit
-cloud `client`, so the examples don't show them.
+- `RepetitionCode`
+- `RotatedPlanarCode` and `UnrotatedPlanarCode`
+- `UnrotatedToricCode`
+- `BivariateBicycleCode` (qLDPC)
+
+See [Every Deltakit code family](../examples/deltakit_codes.md) for a runnable
+benchmark across all of them.
+
+Deltakit's stability experiments and `use_iswap_gates=True` compilation require
+an authenticated Deltakit cloud `client`, so the offline examples omit them.
+[A directional code with iSWAP gates](../examples/directional_code.md) instead
+constructs an iSWAP circuit directly in Stim and uses Deltakit offline to attach
+`SI1000Noise`.
 
 ## What isn't supported
 
-- `MPP`, correlated `E` and heralded noise, classically controlled gates and
-  inverted measurement targets are rejected by
+- **Unsupported Stim instructions:** multi-qubit Pauli product measurements
+  (`MPP`), correlated error blocks (`CORRELATED_ERROR` / `E`,
+  `ELSE_CORRELATED_ERROR`), heralded channels (`HERALDED_ERASE`,
+  `HERALDED_PAULI_CHANNEL_1`), classically controlled gate targets (`rec[-k]`),
+  and inverted measurement targets (`M !0`) are rejected by
   `maestro.sinter.translate_stim_to_maestro`.
-- Seeded `sinter.collect`. Use `compile_sampler(..., seed=)` or
-  `simulate(..., seed=)` for reproducible runs (see [Seeds](sampling.md#seeds)).
+- **Extended Stim Clifford gates on older Maestro releases:** Stim's iSWAP-family
+  gates (`ISWAP`, `ISWAP_DAG`, `CXSWAP`, `CZSWAP`, `SWAPCX`), additional
+  two-qubit Cliffords (`SQRT_XX`, `SQRT_YY`, `SQRT_ZZ` and their inverses, `XCX`
+  through `YCZ`, `II`), and the single-qubit `C_XYZ` and `H_XY` families require
+  a Maestro build whose Stim translator supports them (releases up to `0.3.15`
+  do not). On a supporting Maestro build, each gate receives its `NoiseModel`
+  channel once after the whole gate, just like a native gate; `II` is treated as
+  an idle (like `I`), and the Pauli twirl adds no gate noise after either.
+- **Seeded `sinter.collect`:** use `compile_sampler(..., seed=...)` or
+  `simulate(..., seed=...)` when you need exact shot-by-shot reproducibility
+  (see [Seeds](sampling.md#seeds)).
 
 ## Gotchas
 
-- **Import Deltakit before PyMatching.** With `pymatching` 2.4 imported first,
-  Deltakit's circuit builders fail with
-  `RuntimeError: Caught an unknown exception!`. Either order works once
-  `deltakit.explorer` has been imported.
-- **Don't mix Stim circuits.** `PyMatchingDecoder.construct_decoder_and_stim_circuit`
-  orders gates and detectors differently from `as_stim_circuit()`. Decode
-  against `sampler.task.detector_error_model` or
+- **Import Deltakit before PyMatching.** Importing `pymatching` 2.4 before
+  `deltakit.explorer` causes Deltakit's native circuit builders to fail with
+  `RuntimeError: Caught an unknown exception!`. Once `deltakit.explorer` has been
+  imported, `pymatching` can be imported safely in any order.
+- **Don't mix separate Deltakit Stim conversions.**
+  `PyMatchingDecoder.construct_decoder_and_stim_circuit()` orders gates and
+  detectors differently from `circuit.as_stim_circuit()`. Always build decoders
+  from `sampler.task.detector_error_model` or
   `as_sinter_task(...).detector_error_model`.
-- **`MaestroBackend(seed=)` is rejected**, since every `sinter.collect` worker
-  would draw the same shots. Pass `seed=` to `simulate` or `compile_sampler`.
+- **Pass `seed=` to sampling calls, not `MaestroBackend`.**
+  `MaestroBackend(seed=...)` raises `ValueError` so multi-worker `sinter.collect`
+  runs never accidentally share the same random stream across workers.
+- **Pass `deltakit_stim.Circuit` to `Circuit.from_stim_circuit()`.** When using
+  Deltakit to add noise to a circuit built in Stim, Deltakit's
+  `Circuit.from_stim_circuit()` expects its own `deltakit_stim.Circuit` class.
+  Passing an upstream `stim.Circuit` to Deltakit 0.10.2 silently returns an empty
+  circuit—convert via `deltakit_stim.Circuit(str(circuit))` instead.
 
-## Versions
+## Versions and dependencies
 
-Python 3.10 or later, within what Deltakit supports (3.10 to 3.15 across its
-current releases), on macOS and Linux. CI tests 3.10 to 3.14.
-
-The dependencies are `numpy`, `deltakit>=0.8.0` and
-`qoro-maestro[sinter]>=0.3.15,<0.4.0`, plus `stim>=1.14` and `sinter>=1.16`,
-which the package imports itself: Deltakit runs on its own Stim fork,
-`deltakit-stim`, and doesn't install them. The `examples` extra adds `pymatching`,
-which `deltakit` already pulls in through `deltakit-decode`, and `ldpc` (for
-BP-OSD), which it no longer does: `deltakit-explorer` dropped it in 0.9.2.
-
-CI tests Deltakit 0.8.0, 0.9.0 and 0.10.2 on Python 3.12, each with the
-`deltakit-circuit`, `-core`, `-decode` and `-explorer` it was released with, and
-the latest Deltakit on every Python version above. Pinning the subpackages
-matters: Deltakit 0.8.0 and 0.9.0 only set their minimums, so installing
-`deltakit==0.8.0` alone gets today's. Deltakit 0.9 and later run on
-`deltakit-stim`, and this package needs 0.2.4 or later of it, which pip installs
-unless an older one is pinned: earlier versions crash once Stim is imported too
-([deltakit#310](https://github.com/Deltakit/deltakit/issues/310)), as this
-package does.
+- **Python & OS:** Python 3.10 or later (matching Deltakit's supported range of
+  3.10–3.15 across current releases) on macOS and Linux. CI tests Python 3.10
+  through 3.14.
+- **Core dependencies:** `numpy>=2.0`, `deltakit>=0.8.0`,
+  `qoro-maestro[sinter]>=0.3.15,<0.4.0`, `stim>=1.14`, and `sinter>=1.16`.
+  (`stim` and `sinter` are declared directly because Deltakit 0.9+ ships its own
+  `deltakit-stim` fork rather than upstream `stim`.)
+- **Optional `examples` extra:** installs `pymatching` and `ldpc` (for BP-OSD /
+  BP-LSD qLDPC decoding, which `deltakit-explorer` stopped bundling in 0.9.2).
+- **Deltakit compatibility notes:** CI tests Deltakit `0.8.0`, `0.9.0`, and
+  `0.10.2` pinned to the subpackage versions each release shipped with, plus the
+  latest Deltakit across all tested Python versions. If you use Deltakit 0.9+,
+  ensure `deltakit-stim>=0.2.4` is installed (the default resolved by `pip`);
+  earlier `deltakit-stim` builds crash when imported alongside upstream `stim`
+  ([deltakit#310](https://github.com/Deltakit/deltakit/issues/310)).

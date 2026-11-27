@@ -15,20 +15,50 @@ api
 changelog
 ```
 
-## Next steps
+## Explore the documentation
 
-- [Guide](guide.md): when to use Maestro, sampling and Sinter, how each run is simulated, the noise
-  modes, the decoder's detector error model, coherent noise and the bond
-  dimension, and performance, one topic per page.
-- [Benchmarks](benchmarks.md): Maestro's stabilizer against Stim, and its matrix
-  product state against Stim and exact statevector simulation, on QEC
-  experiments under several noise models.
-- [Examples](examples/index.md): step-by-step walkthrough guides backed by
-  runnable scripts, plus a notebook with plots of coherent noise on the d=3
-  surface code.
-- [API reference](api.rst): every class and function.
+::::{grid} 1 1 2 2
+:gutter: 3
 
-deltakit-maestro is open source under GPL-3.0-or-later, at
+:::{grid-item-card} Guide
+:link: guide
+:link-type: doc
+
+Understand when to use Maestro, how to sample and sweep circuits with Sinter,
+how noise layers and Pauli-twirled DEMs are built, and how to validate MPS bond
+dimensions.
+:::
+
+:::{grid-item-card} Examples
+:link: examples/index
+:link-type: doc
+
+Follow step-by-step runnable tutorials—from a plain Stim repetition code to
+custom per-qubit noise models, qLDPC BP-OSD decoding, and a visual coherent
+noise notebook.
+:::
+
+:::{grid-item-card} Benchmarks
+:link: benchmarks
+:link-type: doc
+
+Explore accuracy and scaling studies comparing coherent noise and `T1` decay
+against their Pauli twirls, exact statevectors, and Stim across surface,
+repetition, and bivariate bicycle codes.
+:::
+
+:::{grid-item-card} API reference
+:link: api
+:link-type: doc
+
+Complete class, method, and helper documentation for `MaestroBackend`,
+`SimulationResult`, and the Stim/Maestro noise translation utilities.
+:::
+
+::::
+
+`deltakit-maestro` is open source under GPL-3.0-or-later at
 [github.com/QoroQuantum/deltakit-maestro](https://github.com/QoroQuantum/deltakit-maestro).
-For Maestro itself, see the [Maestro docs](https://qoroquantum.github.io/maestro/),
-and for Deltakit, the [Deltakit docs](https://deltakit.riverlane.com/).
+For the underlying simulator and circuit framework, see the
+[Maestro documentation](https://qoroquantum.github.io/maestro/) and the
+[Deltakit documentation](https://deltakit.riverlane.com/).

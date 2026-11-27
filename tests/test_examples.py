@@ -4,7 +4,8 @@
 """Smoke tests: the fast examples run end to end and say what they claim.
 
 Only structural output is checked, never a statistical result. The surface code
-example takes about a minute and is not run here.
+example takes about a minute and is not run here; the directional code example
+runs with fewer shots.
 """
 
 import importlib.util
@@ -13,12 +14,43 @@ from pathlib import Path
 EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
 
 
-def run_example(name: str, capsys) -> str:
+def load_example(name: str):
     spec = importlib.util.spec_from_file_location(name, EXAMPLES / f"{name}.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    return module
+
+
+def run_example(name: str, capsys, **settings) -> str:
+    module = load_example(name)
+    for key, value in settings.items():
+        assert hasattr(module, key), key
+        setattr(module, key, value)
     module.main()
     return capsys.readouterr().out
+
+
+def test_directional_code_example(capsys):
+    out = run_example(
+        "example_directional_code",
+        capsys,
+        SHOTS_PAULI=2000,
+        SHOTS_DECAY=100,
+        SHOTS_TWIRL=2000,
+        SHOTS_DECODED=50,
+    )
+    # The paper's [[48,12,4]] code, built and checked before any simulation.
+    assert "[[48,12]] on 96 qubits" in out
+    assert "192 detectors and 12 observables, all deterministic" in out
+    assert "ISWAP×1344" in out
+    pauli = out.split("3. Pauli noise")[1].split("4. T1 decay")[0]
+    t1 = out.split("4. T1 decay")[1]
+    if load_example("example_directional_code").maestro_runs_iswap():
+        assert "2,000 shots each" in pauli and "ratio" in pauli
+        assert "T1 decay, shot by shot" in t1 and "BP-OSD on 50 shots each" in t1
+    else:
+        for section in (pauli, t1):
+            assert "skipped: this Maestro's Stim translation has no ISWAP" in section
 
 
 def test_noise_modes_example(capsys):

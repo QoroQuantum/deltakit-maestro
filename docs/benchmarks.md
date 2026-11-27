@@ -1,34 +1,16 @@
 # Benchmarks
 
-QEC experiments on Deltakit circuits under several noise models, each run on
-Maestro and checked against a reference that doesn't depend on it:
+Accuracy, convergence, and scaling studies on Deltakit QEC memory experiments
+run through `deltakit-maestro` and verified against independent references
+(Stim or exact statevector simulation):
 
-- [Coherent noise against its Pauli twirl](benchmarks/coherent.md). What
-  Maestro's matrix product state adds: coherent over-rotations, which a Clifford
-  simulator can only approximate by their Pauli twirl. The twirl underestimates
-  the logical error rate by 17–40% on the rotated d=3 surface code, and on
-  repetition codes by more the larger the code, up to 45% at d=15: it overstates
-  how fast the logical error rate falls with distance.
-- [Extended stabilizer: coherent errors past a statevector](benchmarks/extended.md).
-  With a coherent part smaller than the Pauli noise, as on hardware, Maestro's
-  extended stabilizer runs coherent errors on surface codes up to d=7 (97
-  qubits) and on the [[72,12,6]] bivariate bicycle code (144 qubits), and
-  agrees with an exact statevector where one fits. The twirl misses 5–9% of
-  the detection events there, and at d=5 at least 16% of the logical errors.
-- [`T1` decay on qLDPC codes](benchmarks/qldpc.md). Maestro's stabilizer runs
-  `T1` decay itself, shot by shot, on the [[72,12,6]] and [[144,12,12]]
-  bivariate bicycle codes (144 and 288 qubits). Its Pauli twirl gives 6–9% more
-  detection events in the first round, under 1% more over all rounds, and the
-  same logical error rates within sampling error.
-- [Matrix product state](benchmarks/mps.md). Maestro's MPS samples QEC circuits
-  with the statistics of an exact simulation: an exact statevector's under
-  coherent over-rotations and `T1` decay, which no Clifford simulator can run,
-  and Stim's under Pauli noise, as a check. It runs far past what a statevector
-  can hold on repetition codes.
-- [Pauli noise against Stim](benchmarks/stabilizer.md). A correctness check:
-  Maestro's Pauli frames give the same logical error rates as Stim under
-  Deltakit's SI1000, SD6 and Toy noise. For Pauli noise alone, Stim is faster
-  on x86.
+| Study | Noise model | Maestro simulator | Codes & scale | Key finding |
+|---|---|---|---|---|
+| **[Coherent noise vs. Pauli twirl](benchmarks/coherent.md)** | Coherent over-rotations vs. twirl | `MatrixProductState` (`χ=32`) | Rotated `d=3` surface code; repetition codes `d=3..15` | Pauli twirl underestimates logical error rate by **17–40%** on `d=3` surface code and up to **45%** on `d=15` repetition code |
+| **[Extended stabilizer](benchmarks/extended.md)** | Pauli + small coherent (`p/4`) | `ExtendedStabilizer` (pruned) | Surface codes `d=3, 5, 7` (97q); `[[72,12,6]]` BB (144q) | Matches exact statevector at `d=3`; twirl misses **5–9%** of detection events and **≥16%** of logical errors at `d=5` |
+| **[`T1` decay on qLDPC codes](benchmarks/qldpc.md)** | Pauli + `T1` relaxation vs. twirl | `Stabilizer` (shot by shot) | `[[72,12,6]]` (144q) and `[[144,12,12]]` (288q) BB | Twirl fires **6–9%** more first-round detectors, **<1%** more overall, and matches logical error rates within uncertainty |
+| **[Matrix product state](benchmarks/mps.md)** | Pauli, coherent, and `T1` | `MatrixProductState` | Rotated `d=3` surface code; repetition codes up to `d=51` (101q) | Matches Stim (Pauli) and exact statevector (coherent/`T1`); scales to 101 qubits at 0.91 s/shot |
+| **[Pauli noise against Stim](benchmarks/stabilizer.md)** | `SI1000`, `SD6`, `Toy` Pauli | `Stabilizer` (Pauli frames) | Rotated surface codes `d=3, 5, 7` (54 configurations) | Matches Stim at all 54 points (`χ² = 56.2` on 54 d.o.f.); Stim is 1.4–2.6× faster on x86 |
 
 ```{toctree}
 :hidden:
@@ -42,21 +24,23 @@ benchmarks/stabilizer
 
 ## How they were run
 
-On a Google Cloud `c2-standard-30` virtual machine (Intel Xeon, Cascade Lake,
-3.1 GHz, 15 cores with 30 threads, 120 GB, Debian 12) in November 2026, with
-nothing else running on it, except the extended stabilizer's, which ran on a
-`c4-standard-32` (see its page). Software: deltakit-maestro 0.1.2, Maestro
-(`qoro-maestro`) 0.3.16, Deltakit 0.10.2, Stim 1.16.0, Sinter 1.16.0,
-PyMatching 2.4.0 and Python 3.12. Every circuit is a Deltakit memory experiment in the Z basis with
-Deltakit's noise, converted to Stim with `as_stim_circuit()`.
+Unless noted on an individual page, benchmarks ran on an otherwise idle Google
+Cloud `c2-standard-30` virtual machine (Intel Xeon Cascade Lake, 3.1 GHz, 15
+cores / 30 threads, 120 GB RAM, Debian 12) in November 2026; the 600,000-shot
+coherent sweep ran on an `n2d-highcpu-128` (128 threads) and the extended
+stabilizer study on a `c4-standard-32` (32 threads). Software stack:
+`deltakit-maestro` 0.1.2, `qoro-maestro` 0.3.16, `deltakit` 0.10.2, `stim`
+1.16.0, `sinter` 1.16.0, `pymatching` 2.4.0, and Python 3.12. Every circuit is a
+Deltakit Z-basis memory experiment compiled with Deltakit's noise models and
+converted via `as_stim_circuit()`.
 
-Every comparison is between independent samples, so two runs agree when they
-differ by no more than their sampling error. Each result is given with its
-standard error, and agreement is measured by the z-score, the difference over
-its standard error: about 95% of z-scores from runs that agree lie within ±2.
-A logical error probability (LEP) is the fraction of shots the decoder gets
-wrong, using the detector error model of the task: PyMatching, or a BP decoder
-from `ldpc` on the bivariate bicycle codes.
+Every comparison uses independent random samples, so two runs agree when their
+difference lies within combined sampling uncertainty. Results are reported with
+standard errors and `z`-scores (difference divided by combined standard error;
+~95% of `z`-scores from identical distributions fall within `±2`). Logical error
+probability (LEP) is the fraction of shots mispredicted by the decoder using the
+task's detector error model (`pymatching` on topological codes, `ldpc` BP-OSD or
+BP-LSD on bivariate bicycle codes).
 
 ## Reproducing them
 

@@ -1,48 +1,51 @@
 # Simulation types
 
-Every run is simulated by Maestro. `MaestroBackend` picks Maestro's simulation
-type for each run from the noise in it, unless you pick one yourself.
+Every circuit run executes on Maestro. By default, `MaestroBackend` automatically
+picks the fastest Maestro simulation type capable of representing the requested
+noise—or you can pin a specific simulation type yourself.
 
 ## How the type is picked
 
 With the default `simulation_type=None`:
 
-| Run | Maestro simulation type |
-|---|---|
-| `'pauli'` (rate overrides included) or `'none'` | `Stabilizer`, sampled on Pauli frames |
-| any run with `t1=` but no coherent noise | `Stabilizer`, shot by shot (`T1` decay is not a Pauli channel) |
-| `'coherent'` or `'full'` | `MatrixProductState` |
-| any run, with `simulation_type=` set | that simulation type |
+| Run configuration | Maestro simulation type | How it executes |
+|---|---|---|
+| `'pauli'` (including rate overrides) or `'none'` | `Stabilizer` | Sampled in batches on Pauli frames |
+| Any run with `t1=` and no coherent noise | `Stabilizer` | Sampled shot by shot (`T1` decay is not a Pauli channel) |
+| `'coherent'` or `'full'` (with nonzero coherent strength) | `MatrixProductState` | Tensor-network trajectory per shot (default `χ=32`) |
+| Explicit `simulation_type=` on `MaestroBackend` | That simulation type | Used for every run unless `fixed_backend=False` |
 
-Pauli frames sample a Clifford circuit with Pauli noise with the same
-statistics as Stim; Stim is faster on x86 and the two are even on Apple Silicon
-(see [Performance](performance.md) and
-[Benchmarks](../benchmarks/stabilizer.md)). Coherent over-rotations, which no
-Clifford simulator can run, need the matrix product state (MPS), whose bond
-dimension has to be checked: see [Bond dimension](bond_dimension.md).
+Pauli-frame sampling produces the exact same error statistics as Stim; Stim is
+faster on x86 while the two are comparable on Apple Silicon (see
+[Performance](performance.md) and [Benchmarks](../benchmarks/stabilizer.md)).
+Coherent over-rotations require a non-Clifford simulator such as
+`MatrixProductState` (MPS), whose bond dimension `χ` should always be verified
+for convergence (see [Bond dimension](bond_dimension.md)).
 
-`config_for` returns the `maestro.SimulatorConfig` a run uses, so its
-`simulation_type` says which type that is:
+You can inspect the `maestro.SimulatorConfig` selected for any noise mode with
+`config_for()`:
 
 ```python
 from deltakit_maestro import MaestroBackend
 
 backend = MaestroBackend()
-backend.config_for('pauli').simulation_type                 # SimulationType.Stabilizer
-backend.config_for('pauli', t1=1e-3).simulation_type        # SimulationType.Stabilizer
-backend.config_for('coherent').simulation_type              # SimulationType.MatrixProductState
-backend.config_for('coherent', coherent=0).simulation_type  # SimulationType.Stabilizer
+backend.config_for("pauli").simulation_type                 # SimulationType.Stabilizer
+backend.config_for("pauli", t1=1e-3).simulation_type        # SimulationType.Stabilizer
+backend.config_for("coherent").simulation_type              # SimulationType.MatrixProductState
+backend.config_for("coherent", coherent=0).simulation_type  # SimulationType.Stabilizer
 ```
 
-`config_for` doesn't see the circuit. For `'coherent'` and `'full'` the coherent
-strength is the `coherent=` keyword, else `p_2q=`. Without either, the strength
-is the circuit's two-qubit gate noise, which `config_for` can't know, so it
-takes it to be nonzero and answers `MatrixProductState`. The sampler knows the
-circuit and decides exactly.
+Because `config_for()` does not inspect a circuit, when `noise_type` is
+`'coherent'` or `'full'` and neither `coherent=` nor `p_2q=` is passed, it
+assumes the circuit's two-qubit gate error rate is nonzero and returns
+`MatrixProductState`. When you compile or simulate a concrete circuit, the
+sampler inspects the circuit's extracted `p_2q` rate and falls back to
+`Stabilizer` if the coherent strength turns out to be `0`.
 
 ## Picking the type yourself
 
-Pass a `maestro.SimulationType` to run everything with it, Pauli runs included:
+Pass an explicit `maestro.SimulationType` to run all circuits—including Pauli or
+noiseless circuits—on that simulator:
 
 ```python
 import maestro
@@ -53,62 +56,80 @@ mps = MaestroBackend(
 )
 ```
 
-That is how the [noiseless check](bond_dimension.md#checking-χ) tests the bond
-dimension. The simulation type also changes how `T1` decay runs: `DensityMatrix`
-and `MatrixProductOperator` apply amplitude damping, `Statevector` and
-`MatrixProductState` sample it on the QCSim and Qiskit Aer engines, and every
-other type, `Stabilizer` included, resets the qubit to |0⟩ (see
+For example:
+
+- **Noiseless MPS truncation checks** use `simulation_type=MatrixProductState`
+  with `noise_type='none'` (see [Bond dimension](bond_dimension.md#checking-χ)).
+- **Small 2D coherent circuits** (`d=3` rotated surface code, 17 qubits) run
+  nearly 5× faster on `simulation_type=maestro.SimulationType.Statevector` than
+  on MPS at `χ=32`.
+
+The simulation type also determines how `T1` relaxation is modelled physically:
+`DensityMatrix` and `MatrixProductOperator` apply exact amplitude damping,
+`Statevector` and `MatrixProductState` sample amplitude-damping branches on the
+QCSim and Qiskit Aer engines, and all other types (including `Stabilizer`) apply
+a probabilistic reset to `|0⟩` (see
 [The decoder's detector error model](decoding.md)).
 
 ## Small coherent errors on larger codes
 
-When the coherent part of the noise is smaller than its Pauli part, as on most
-hardware, Maestro's extended stabilizer runs codes that neither a statevector
-nor an MPS holds. It keeps the state as a Clifford acting on a sparse list of
-components: Clifford gates and Pauli noise add none, an over-rotation can add
-some, and each round of syndrome measurements removes them.
-`extended_stabilizer_amplitude_tolerance` drops the components whose amplitude
-is at most that fraction of the state's norm:
+When the coherent component of gate noise is smaller than the stochastic Pauli
+component—as on most hardware—Maestro's `ExtendedStabilizer` can simulate codes
+that exceed both statevector memory and practical MPS bond dimensions. It
+represents the state as a Clifford operator acting on a sparse sum of stabilizer
+components: Clifford gates and Pauli errors add no components, coherent
+over-rotations branch new ones, and syndrome measurements collapse them. Setting
+`extended_stabilizer_amplitude_tolerance` prunes components whose amplitude falls
+below that fraction of the state norm (requires Maestro 0.3.16+):
 
 ```python
 ext = MaestroBackend(
     simulation_type=maestro.SimulationType.ExtendedStabilizer,
     extended_stabilizer_amplitude_tolerance=3e-4,
 )
-sampler = ext.compile_sampler(noisy, noise_type='full', coherent=5e-4)
+sampler = ext.compile_sampler(noisy, noise_type="full", coherent=5e-4)
 ```
 
-Dropping components drops error branches, so a loose tolerance undercounts
-errors and moves a result toward its Pauli twirl. Check a result at a tighter
-tolerance: the larger the code, the tighter it needs, and each step costs
-more (see [Extended stabilizer](../benchmarks/extended.md)). With coherent
-noise as strong as the Pauli noise, the statevector is faster on d=3 and the
-extended stabilizer's cost climbs fast past it. Without the tolerance it runs
-exactly, but holds as many components as a statevector holds amplitudes. The
-tolerance is new in Maestro 0.3.16.
+Because pruning discards small-amplitude error branches, a tolerance that is too
+loose undercounts coherent errors and biases results toward the Pauli twirl.
+Always check convergence at a tighter tolerance—larger codes accumulate more
+simultaneous rotations per round and require tighter thresholds (see
+[Extended stabilizer](../benchmarks/extended.md)). Without a tolerance,
+`ExtendedStabilizer` is exact, but its component count grows exponentially like a
+statevector.
 
 ## The type is pinned
 
-The type that runs is pinned (`fixed_backend=True`). Unpinned, Maestro samples
-any Clifford circuit on Pauli frames whatever the type, so an MPS run of a Pauli
-circuit would never touch the MPS. Pass `fixed_backend=False` to allow that:
+By default, `MaestroBackend` sets `fixed_backend=True` on
+`maestro.SimulatorConfig`. Without `fixed_backend=True`, Maestro automatically
+redirects any Clifford circuit (such as a noiseless or Pauli-only circuit) to its
+Pauli-frame fast path even when you explicitly ask for `MatrixProductState` or
+`Statevector`—which would cause a noiseless MPS check to bypass the MPS
+completely. Pass `fixed_backend=False` if you want to allow Maestro to substitute
+Pauli frames automatically:
 
 ```python
 MaestroBackend(simulation_type=maestro.SimulationType.MatrixProductState, fixed_backend=False)
 ```
 
-A pinned `Stabilizer` still uses Pauli frames.
+Note that `SimulationType.Stabilizer` still uses fast Pauli frames when
+`fixed_backend=True` (whenever `t1` is not active).
 
 ## Other simulator options
 
-`MaestroBackend` takes any other
+`MaestroBackend` forwards any additional
 [`maestro.SimulatorConfig`](https://qoroquantum.github.io/maestro/api/configuration.html)
-field as a keyword argument, such as:
+fields as keyword arguments, including:
 
-- `simulator_type=maestro.SimulatorType.Gpu` to run on your GPU
-  ([get GPU access](https://qoroquantum.github.io/maestro/getting-started/gpu-access.html));
-- `max_simulators=` to cap the threads one sampler uses.
+- `simulator_type=maestro.SimulatorType.Gpu` to run on a GPU
+  ([GPU setup guide](https://qoroquantum.github.io/maestro/getting-started/gpu-access.html));
+- `max_simulators=...` to cap the number of threads used by a single sampler;
+- `mps_initial_layout=...` and `mps_routing_strategy=...` to customize MPS qubit
+  ordering (by default, on QCSim CPU MPS, circuits with 26+ qubits whose active
+  qubits all have `QUBIT_COORDS` are automatically ordered column by column with
+  `mps_routing_strategy='fixed'`; see [Bond dimension](bond_dimension.md)).
 
-The exception is `seed`, which `simulate` and `compile_sampler` take instead
-(see [Seeds](sampling.md#seeds)). The fields are checked when the backend is
-created, so a misspelt one raises `TypeError` at once.
+The one exception is `seed`, which belongs on `simulate()` or `compile_sampler()`
+instead (see [Seeds](sampling.md#seeds)). All `SimulatorConfig` fields are
+validated in `MaestroBackend.__init__`, so misspelled options raise `TypeError`
+immediately.

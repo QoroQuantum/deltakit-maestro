@@ -2,6 +2,31 @@
 
 ## [Unreleased]
 
+- On a Maestro whose matrix product state takes `mps_initial_layout` and
+  `mps_routing_strategy="fixed"`, MPS runs of circuits on more than 25 qubits
+  lay the qubits on the chain by their coordinates, column by column, and keep
+  them there. Maestro's own routing leaves qubits where a gate moved them, and
+  on a rotated d=5 memory the order drifts until it truncates even at χ=256.
+  Laid out and kept by column, a noiseless d=5 memory is exact at χ=64, the
+  bond dimension that order needs. Smaller circuits keep Maestro's routing,
+  which is faster there, and passing either setting to `MaestroBackend` leaves
+  both to the caller. On an older Maestro nothing changes.
+- A new example, `examples/example_directional_code.py`, with its page "A
+  directional code with iSWAP gates". It builds the rotated N2E3N2 directional
+  code `[[48,12,4]]` of Gehér, Byfield and Ruban (Nat. Commun. 2026) on 96 qubits
+  from the paper's construction, with no Deltakit code class. It compiles the
+  CXSWAP and CZSWAP gates to iSWAP in Stim and has Deltakit add SI1000 noise. It
+  then runs the circuit on Pauli frames against Stim, and with `T1` decay shot by
+  shot against its Pauli twirl, decoded alike with BP-OSD. The Maestro steps need
+  a Maestro whose Stim translation runs `ISWAP`, which no release up to 0.3.15
+  does; on such a Maestro the example says so and skips them.
+- Stim's `II` is an idle, like `I`: the decoder's twirl adds no noise after it,
+  `strip_gate_noise` doesn't count noise after it as gate noise, and the
+  `NoiseModel`'s two-qubit depolarizing isn't set for its pairs. A Maestro that
+  runs Stim's iSWAP-family gates runs `II` as an idle.
+- The Supported circuits page lists the Stim gates that need a newer Maestro,
+  and gains a gotcha: Deltakit's `Circuit.from_stim_circuit` needs a
+  `deltakit_stim.Circuit`, and given a `stim.Circuit` returns an empty circuit.
 - A "When to use Maestro" page opens the guide, and the README gains a short
   "When to use it" section: deltakit-maestro is for noise that isn't a Pauli
   channel (coherent over-rotations, `T1` decay, hardware-shaped noise models),

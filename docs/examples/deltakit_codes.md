@@ -97,8 +97,8 @@ failure whenever any of the `12` logical observables is mispredicted:
   surface, toric, or qLDPC circuits.
 - When a circuit's DEM is not graphlike, `compile_sampler(..., decoder=None)`
   still produces a valid DEM for BP-OSD or other hypergraph decoders.
-- **Next:** [Coherent noise on a repetition code](coherent_noise.md) moves from
-  Pauli noise to non-Clifford coherent over-rotations on Maestro's MPS engine.
+- **Next:** [A directional code with iSWAP gates](directional_code.md) runs a
+  qLDPC code built from its paper, with `T1` decay against its Pauli twirl.
 
 ---
 
