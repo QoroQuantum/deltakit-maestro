@@ -30,7 +30,7 @@ import stim
 
 from deltakit_maestro import MaestroBackend
 
-MS = dict(bp_method="minimum_sum", ms_scaling_factor=0.625)
+MS = {"bp_method": "minimum_sum", "ms_scaling_factor": 0.625}
 REFERENCE = "OSD-CS 7, 1000 iterations"
 DECODERS = {
     REFERENCE: (BpOsd, dict(max_iter=1000, osd_method="osd_cs", osd_order=7, **MS)),
@@ -38,7 +38,10 @@ DECODERS = {
     "LSD-CS 2, 100 iterations": (BpLsd, dict(max_iter=100, lsd_method="lsd_cs", lsd_order=2, **MS)),
     "LSD-0, 100 iterations": (BpLsd, dict(max_iter=100, lsd_method="lsd0", lsd_order=0, **MS)),
 }
-WORKERS = {72: int(os.environ.get("WORKERS_72", os.cpu_count())), 144: int(os.environ.get("WORKERS_144", 16))}
+WORKERS = {
+    72: int(os.environ.get("WORKERS_72", str(os.cpu_count()))),
+    144: int(os.environ.get("WORKERS_144", "16")),
+}
 # (n, distance = rounds, p, shots)
 POINTS = [(72, 6, 0.001, 4000), (72, 6, 0.0015, 3000), (144, 12, 0.0015, 400)]
 
@@ -49,7 +52,9 @@ def work(task):
     dem_text, dec_name, idx, dets, obs = task
     if dec_name not in _decoder:  # One decoder per process: each pool runs one.
         cls, settings = DECODERS[dec_name]
-        _decoder[dec_name] = cls(**settings).compile_decoder_for_dem(dem=stim.DetectorErrorModel(dem_text))
+        _decoder[dec_name] = cls(**settings).compile_decoder_for_dem(
+            dem=stim.DetectorErrorModel(dem_text)
+        )
     t0 = time.process_time()
     pred = _decoder[dec_name].decode_shots_bit_packed(bit_packed_detection_event_data=dets)
     seconds = time.process_time() - t0
@@ -64,16 +69,29 @@ def main():
         key = f"[[{n},12,{d}]] p={p}"
         twirl = backend.twirled_circuit(memory_circuit(bivariate_bicycle(n), "SI1000", p, d), t1=p)
         dem = twirl.detector_error_model(decompose_errors=False)
-        dets, obs = twirl.compile_detector_sampler(seed=2026).sample(shots, separate_observables=True, bit_packed=True)
+        dets, obs = twirl.compile_detector_sampler(seed=2026).sample(
+            shots, separate_observables=True, bit_packed=True
+        )
         workers = WORKERS[n]
         chunks = 2 * workers
         bounds = np.linspace(0, shots, chunks + 1).astype(int)
-        print(f"\n{key}: {shots} shots, {dem.num_detectors} detectors, {dem.num_errors} error mechanisms, "
-              f"{workers} workers", flush=True)
+        print(
+            f"\n{key}: {shots} shots, {dem.num_detectors} detectors, {dem.num_errors} error mechanisms, "
+            f"{workers} workers",
+            flush=True,
+        )
         fails = {}
         for dec_name in DECODERS:
-            tasks = [(str(dem), dec_name, i, dets[bounds[i]:bounds[i + 1]], obs[bounds[i]:bounds[i + 1]])
-                     for i in range(chunks)]
+            tasks = [
+                (
+                    str(dem),
+                    dec_name,
+                    i,
+                    dets[bounds[i] : bounds[i + 1]],
+                    obs[bounds[i] : bounds[i + 1]],
+                )
+                for i in range(chunks)
+            ]
             parts, seconds, peak = {}, 0.0, 0.0
             wall = time.perf_counter()
             with mp.get_context("spawn").Pool(workers) as pool:
@@ -82,16 +100,38 @@ def main():
             wall = time.perf_counter() - wall
             fails[dec_name] = np.concatenate([parts[i] for i in range(chunks)])
             f, ref = fails[dec_name], fails.get(REFERENCE, fails[dec_name])
-            rec = {"n": n, "d": d, "rounds": d, "p": p, "t1": p, "shots": shots, "detectors": dem.num_detectors,
-                   "error_mechanisms": dem.num_errors, "decoder": dec_name, "settings": DECODERS[dec_name][1],
-                   "failures": int(f.sum()), "cpu_ms_per_shot": seconds / shots * 1e3, "workers": workers,
-                   "wall_seconds": wall, "peak_worker_gb": peak,
-                   "fail_only_this": int((f & ~ref).sum()), "fail_only_reference": int((ref & ~f).sum())}
+            rec = {
+                "n": n,
+                "d": d,
+                "rounds": d,
+                "p": p,
+                "t1": p,
+                "shots": shots,
+                "detectors": dem.num_detectors,
+                "error_mechanisms": dem.num_errors,
+                "decoder": dec_name,
+                "settings": DECODERS[dec_name][1],
+                "failures": int(f.sum()),
+                "cpu_ms_per_shot": seconds / shots * 1e3,
+                "workers": workers,
+                "wall_seconds": wall,
+                "peak_worker_gb": peak,
+                "fail_only_this": int((f & ~ref).sum()),
+                "fail_only_reference": int((ref & ~f).sum()),
+            }
             out.append(rec)
-            print(f"  {dec_name:<26} failures {f.sum():>4} ({f.mean():.4f})  vs reference +{rec['fail_only_this']}"
-                  f" −{rec['fail_only_reference']}  {rec['cpu_ms_per_shot']:9.1f} CPU ms/shot  "
-                  f"{peak:4.1f} GB/worker  {wall:5.0f} s", flush=True)
-    save("qldpc_decoders", out, reference=REFERENCE, workers={f"[[{n},12]]": w for n, w in WORKERS.items()})
+            print(
+                f"  {dec_name:<26} failures {f.sum():>4} ({f.mean():.4f})  vs reference +{rec['fail_only_this']}"
+                f" −{rec['fail_only_reference']}  {rec['cpu_ms_per_shot']:9.1f} CPU ms/shot  "
+                f"{peak:4.1f} GB/worker  {wall:5.0f} s",
+                flush=True,
+            )
+    save(
+        "qldpc_decoders",
+        out,
+        reference=REFERENCE,
+        workers={f"[[{n},12]]": w for n, w in WORKERS.items()},
+    )
 
 
 if __name__ == "__main__":

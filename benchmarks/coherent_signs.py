@@ -57,18 +57,26 @@ from deltakit_maestro import MaestroBackend
 MPS = maestro.SimulationType.MatrixProductState
 SV = maestro.SimulationType.Statevector
 
-REPETITION_POINTS = [(0.01, d) for d in (3, 5, 7, 9, 11, 13, 15)] + [(0.005, d) for d in (3, 5, 7, 9)]
+REPETITION_POINTS = [(0.01, d) for d in (3, 5, 7, 9, 11, 13, 15)] + [
+    (0.005, d) for d in (3, 5, 7, 9)
+]
 SURFACE_P = [0.002, 0.005, 0.01]
 SURFACE_SHOTS = 100_000
 CHECK_SHOTS = {"surface": 50_000}
 
 
-def fixed_chunk(circuit_text: str, dem_text: str, kind: str, chi: int, shots: int, seed: int) -> dict:
+def fixed_chunk(
+    circuit_text: str, dem_text: str, kind: str, chi: int, shots: int, seed: int
+) -> dict:
     """``shots`` fixed-sign coherent shots on the MPS (``kind='mps'``) or statevector, counted."""
     simulation = MPS if kind == "mps" else SV
     backend = MaestroBackend(simulation_type=simulation, max_bond_dimension=chi)
     sampler = backend.compile_sampler(
-        stim.Circuit(circuit_text), decoder=None, seed=seed, noise_type="coherent", coherent_signs="fixed"
+        stim.Circuit(circuit_text),
+        decoder=None,
+        seed=seed,
+        noise_type="coherent",
+        coherent_signs="fixed",
     )
     t0 = time.perf_counter()
     dets, obs = sampler.sample_detection_events(shots)
@@ -79,7 +87,11 @@ def fixed_chunk(circuit_text: str, dem_text: str, kind: str, chi: int, shots: in
 def dem_of(circuit: stim.Circuit) -> str:
     """The detector error model a coherent run's decoder gets: the twirl's, as in coherent.py."""
     backend = MaestroBackend(simulation_type=MPS, max_bond_dimension=CHI)
-    return str(backend.compile_sampler(circuit, decoder=None, noise_type="coherent").task.detector_error_model)
+    return str(
+        backend.compile_sampler(
+            circuit, decoder=None, noise_type="coherent"
+        ).task.detector_error_model
+    )
 
 
 def fixed_arm(pool, circuit, kind, chi, chunk, target, cap, seed) -> dict:
@@ -119,10 +131,14 @@ def check(pool, circuit, chunk, shots, seed, statevector: bool) -> dict:
     """Fixed signs at χ=32 against χ=64 (and the statevector), independent seeds, equal shots."""
     runs = {
         f"chi{CHI}": fixed_arm(pool, circuit, "mps", CHI, chunk, 10**12, shots, seed),
-        f"chi{CHI_CHECK}": fixed_arm(pool, circuit, "mps", CHI_CHECK, chunk, 10**12, shots, seed + 500_000),
+        f"chi{CHI_CHECK}": fixed_arm(
+            pool, circuit, "mps", CHI_CHECK, chunk, 10**12, shots, seed + 500_000
+        ),
     }
     if statevector:
-        runs["statevector"] = fixed_arm(pool, circuit, "sv", CHI, chunk, 10**12, shots, seed + 900_000)
+        runs["statevector"] = fixed_arm(
+            pool, circuit, "sv", CHI, chunk, 10**12, shots, seed + 900_000
+        )
     base = runs[f"chi{CHI}"]
     out = {name: summary(run) for name, run in runs.items()}
     for name, run in runs.items():
@@ -142,48 +158,104 @@ def published(part: str) -> dict:
 
 def part_repetition(pool):
     random = published("repetition")
-    meta = {"base_noise": "SI1000", "max_bond_dimension": CHI, "target_errors": REPETITION_TARGET,
-            "shot_cap": REPETITION_CAP, "random_and_twirl_from": "coherent_repetition.json"}
+    meta = {
+        "base_noise": "SI1000",
+        "max_bond_dimension": CHI,
+        "target_errors": REPETITION_TARGET,
+        "shot_cap": REPETITION_CAP,
+        "random_and_twirl_from": "coherent_repetition.json",
+    }
     records = []
     for i, (p, d) in enumerate(REPETITION_POINTS):
         circuit = repetition_code(d, "SI1000", p)
-        fixed = fixed_arm(pool, circuit, "mps", CHI, REPETITION_CHUNK[d], REPETITION_TARGET, REPETITION_CAP,
-                          SEED + 70_000_000 + 1_000_000 * i)
+        fixed = fixed_arm(
+            pool,
+            circuit,
+            "mps",
+            CHI,
+            REPETITION_CHUNK[d],
+            REPETITION_TARGET,
+            REPETITION_CAP,
+            SEED + 70_000_000 + 1_000_000 * i,
+        )
         ref = random[(d, p)]
-        r = {"d": d, "p": p, "qubits": circuit.num_qubits, "rounds": d, "fixed": fixed,
-             "random": summary(ref["coherent"]), "twirl": summary(ref["twirl"]),
-             **compare(fixed, ref["coherent"], ref["twirl"])}
+        r = {
+            "d": d,
+            "p": p,
+            "qubits": circuit.num_qubits,
+            "rounds": d,
+            "fixed": fixed,
+            "random": summary(ref["coherent"]),
+            "twirl": summary(ref["twirl"]),
+            **compare(fixed, ref["coherent"], ref["twirl"]),
+        }
         records.append(r)
         print(line(f"repetition d={d} p={p}", r), flush=True)
         save("coherent_signs_repetition", records, **meta, complete=False)
     p, d = REPETITION_POINTS[6]  # d=15, p=0.01
     shots = 2 * REPETITION_CHUNK[d] * WORKERS
-    chk = check(pool, repetition_code(d, "SI1000", p), REPETITION_CHUNK[d], shots, SEED + 71, statevector=False)
+    chk = check(
+        pool,
+        repetition_code(d, "SI1000", p),
+        REPETITION_CHUNK[d],
+        shots,
+        SEED + 71,
+        statevector=False,
+    )
     print(f"χ check, repetition d={d} p={p}: {chk['z_chi' + str(CHI_CHECK)]}", flush=True)
     save("coherent_signs_repetition", records, **meta, check={"d": d, "p": p, **chk}, complete=True)
 
 
 def part_surface(pool):
     random = published("surface")
-    meta = {"code": "rotated d=3, 3 rounds", "base_noise": "SI1000", "max_bond_dimension": CHI,
-            "shots": SURFACE_SHOTS, "random_and_twirl_from": "coherent_surface.json"}
+    meta = {
+        "code": "rotated d=3, 3 rounds",
+        "base_noise": "SI1000",
+        "max_bond_dimension": CHI,
+        "shots": SURFACE_SHOTS,
+        "random_and_twirl_from": "coherent_surface.json",
+    }
     records = []
     for i, p in enumerate(SURFACE_P):
         circuit = surface_code(3, "SI1000", p, rounds=3)
-        fixed = fixed_arm(pool, circuit, "mps", CHI, SURFACE_CHUNK, 10**12, SURFACE_SHOTS,
-                          SEED + 80_000_000 + 1_000_000 * i)
+        fixed = fixed_arm(
+            pool,
+            circuit,
+            "mps",
+            CHI,
+            SURFACE_CHUNK,
+            10**12,
+            SURFACE_SHOTS,
+            SEED + 80_000_000 + 1_000_000 * i,
+        )
         ref = random[(3, p)]
-        r = {"d": 3, "p": p, "qubits": circuit.num_qubits, "rounds": 3, "fixed": fixed,
-             "random": summary(ref["coherent"]), "twirl": summary(ref["twirl"]),
-             **compare(fixed, ref["coherent"], ref["twirl"])}
+        r = {
+            "d": 3,
+            "p": p,
+            "qubits": circuit.num_qubits,
+            "rounds": 3,
+            "fixed": fixed,
+            "random": summary(ref["coherent"]),
+            "twirl": summary(ref["twirl"]),
+            **compare(fixed, ref["coherent"], ref["twirl"]),
+        }
         records.append(r)
         print(line(f"rotated d=3 p={p}", r), flush=True)
         save("coherent_signs_surface", records, **meta, complete=False)
     p = max(SURFACE_P)
-    chk = check(pool, surface_code(3, "SI1000", p, rounds=3), SURFACE_CHUNK, CHECK_SHOTS["surface"], SEED + 81,
-                statevector=True)
-    print(f"check, rotated d=3 p={p}: χ={CHI_CHECK} {chk['z_chi' + str(CHI_CHECK)]}, "
-          f"statevector {chk['z_statevector']}", flush=True)
+    chk = check(
+        pool,
+        surface_code(3, "SI1000", p, rounds=3),
+        SURFACE_CHUNK,
+        CHECK_SHOTS["surface"],
+        SEED + 81,
+        statevector=True,
+    )
+    print(
+        f"check, rotated d=3 p={p}: χ={CHI_CHECK} {chk['z_chi' + str(CHI_CHECK)]}, "
+        f"statevector {chk['z_statevector']}",
+        flush=True,
+    )
     save("coherent_signs_surface", records, **meta, check={"p": p, **chk}, complete=True)
 
 
@@ -192,7 +264,9 @@ PARTS = {"surface": part_surface, "repetition": part_repetition}
 
 def main():
     if not hasattr(maestro.NoiseModel, "set_coherent_signs_fixed"):
-        raise SystemExit("coherent_signs.py needs a Maestro after 0.3.16 (NoiseModel.set_coherent_signs_fixed)")
+        raise SystemExit(
+            "coherent_signs.py needs a Maestro after 0.3.16 (NoiseModel.set_coherent_signs_fixed)"
+        )
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("parts", nargs="*", help=f"any of {', '.join(PARTS)} (default: all)")
     parts = parser.parse_args().parts or list(PARTS)

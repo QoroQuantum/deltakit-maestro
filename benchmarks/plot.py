@@ -477,55 +477,124 @@ def extended(exact: dict | None, surface: dict | None, qldpc: dict | None, out: 
     for ax, name in zip(np.atleast_1d(axes), panels):
         ax.axhline(1, color=INK_2, linewidth=1)
         if name == "exact":
-            for case, color in zip(dict.fromkeys(r["case"] for r in exact["results"]), (BLUE, ORANGE)):
-                rows = sorted((r for r in exact["results"] if r["case"] == case), key=lambda r: -r["tolerance"])
-                ratio = [r["extended"]["detection_rate"] / r["statevector"]["detection_rate"] for r in rows]
+            for case, color in zip(
+                dict.fromkeys(r["case"] for r in exact["results"]), (BLUE, ORANGE)
+            ):
+                rows = sorted(
+                    (r for r in exact["results"] if r["case"] == case),
+                    key=lambda r: -r["tolerance"],
+                )
+                ratio = [
+                    r["extended"]["detection_rate"] / r["statevector"]["detection_rate"]
+                    for r in rows
+                ]
                 err = [
-                    q * np.hypot(r["extended"]["detection_rate_err"] / r["extended"]["detection_rate"],
-                                 r["statevector"]["detection_rate_err"] / r["statevector"]["detection_rate"])
+                    q
+                    * np.hypot(
+                        r["extended"]["detection_rate_err"] / r["extended"]["detection_rate"],
+                        r["statevector"]["detection_rate_err"] / r["statevector"]["detection_rate"],
+                    )
                     for q, r in zip(ratio, rows)
                 ]
                 x = [r["tolerance"] for r in rows]
-                label = {"pauli + coherent": f"Pauli p + coherent {rows[0].get('coherent', 0):g}",
-                         "coherent only": f"coherent only, p = {exact['p']:g}"}.get(case, case)
-                ax.errorbar(x, ratio, yerr=[2 * e for e in err], color=color, marker="o",
-                            markeredgecolor=SURFACE, markeredgewidth=1.5, elinewidth=1.5, label=label)
-            ax.set(title="Rotated d=3: against the exact statevector", xlabel="amplitude tolerance",
-                   xscale="log", ylabel="detection rate ÷ statevector's (±2σ)")
+                label = {
+                    "pauli + coherent": f"Pauli p + coherent {rows[0].get('coherent', 0):g}",
+                    "coherent only": f"coherent only, p = {exact['p']:g}",
+                }.get(case, case)
+                ax.errorbar(
+                    x,
+                    ratio,
+                    yerr=[2 * e for e in err],
+                    color=color,
+                    marker="o",
+                    markeredgecolor=SURFACE,
+                    markeredgewidth=1.5,
+                    elinewidth=1.5,
+                    label=label,
+                )
+            ax.set(
+                title="Rotated d=3: against the exact statevector",
+                xlabel="amplitude tolerance",
+                xscale="log",
+                ylabel="detection rate ÷ statevector's (±2σ)",
+            )
             ax.invert_xaxis()  # Tighter to the right.
             # Between the loosest two tolerances, where no point sits above the line.
-            ax.annotate("exact = 1", (3e-3, 1), xytext=(0, 4), textcoords="offset points",
-                        ha="center", va="bottom", fontsize=9, color=INK_2)
+            ax.annotate(
+                "exact = 1",
+                (3e-3, 1),
+                xytext=(0, 4),
+                textcoords="offset points",
+                ha="center",
+                va="bottom",
+                fontsize=9,
+                color=INK_2,
+            )
             ax.legend(loc="lower right", fontsize=9)
         else:
-            labels = [f"rotated d={r['d']}" if r.get("code") == "rotated" else r["code"] for r in twirl]
+            labels = [
+                f"rotated d={r['d']}" if r.get("code") == "rotated" else r["code"] for r in twirl
+            ]
             x = np.arange(len(twirl))
             tolerance = (surface or qldpc)["tolerance"]
             check_tolerance = (surface or qldpc)["check_tolerance"]
             # Detection events at both tolerances, side by side: pruning only lowers them.
-            for shift, key, filled, tol in ((-0.08, "coherent", True, tolerance), (0.08, "check", False, check_tolerance)):
+            for shift, key, filled, tol in (
+                (-0.08, "coherent", True, tolerance),
+                (0.08, "check", False, check_tolerance),
+            ):
                 ratio = [r[key]["detection_rate"] / r["twirl"]["detection_rate"] for r in twirl]
                 err = [
-                    q * np.hypot(r[key]["detection_rate_err"] / r[key]["detection_rate"],
-                                 r["twirl"]["detection_rate_err"] / r["twirl"]["detection_rate"])
+                    q
+                    * np.hypot(
+                        r[key]["detection_rate_err"] / r[key]["detection_rate"],
+                        r["twirl"]["detection_rate_err"] / r["twirl"]["detection_rate"],
+                    )
                     for q, r in zip(ratio, twirl)
                 ]
-                ax.errorbar(x + shift, ratio, yerr=[2 * e for e in err], color=BLUE, linestyle="none", marker="s",
-                            markersize=6, markerfacecolor=BLUE if filled else SURFACE, elinewidth=1.5,
-                            label=f"detection events, tolerance {tol:g}")
+                ax.errorbar(
+                    x + shift,
+                    ratio,
+                    yerr=[2 * e for e in err],
+                    color=BLUE,
+                    linestyle="none",
+                    marker="s",
+                    markersize=6,
+                    markerfacecolor=BLUE if filled else SURFACE,
+                    elinewidth=1.5,
+                    label=f"detection events, tolerance {tol:g}",
+                )
             # The LEP only where there are at least 100 coherent logical errors.
             lep = [(i, r) for i, r in enumerate(twirl) if r["coherent"]["errors"] >= 100]
             if lep:
-                ax.errorbar([i - 0.08 for i, _ in lep], [r["lep_ratio"] for _, r in lep],
-                            yerr=[2 * r["lep_ratio_err"] for _, r in lep], color=ORANGE, linestyle="none",
-                            marker="o", markeredgecolor=SURFACE, markeredgewidth=1.5, elinewidth=1.5,
-                            label=f"logical error rate, tolerance {tolerance:g}")
+                ax.errorbar(
+                    [i - 0.08 for i, _ in lep],
+                    [r["lep_ratio"] for _, r in lep],
+                    yerr=[2 * r["lep_ratio_err"] for _, r in lep],
+                    color=ORANGE,
+                    linestyle="none",
+                    marker="o",
+                    markeredgecolor=SURFACE,
+                    markeredgewidth=1.5,
+                    elinewidth=1.5,
+                    label=f"logical error rate, tolerance {tolerance:g}",
+                )
             ax.set_xticks(x, [f"{name}\n{r['qubits']} qubits" for name, r in zip(labels, twirl)])
             ax.set(title="Coherent ÷ Pauli twirl", ylabel="coherent ÷ Pauli twirl (±2σ)")
-            ax.annotate("Pauli twirl = 1", (ax.get_xlim()[1], 1), xytext=(-4, -4), textcoords="offset points",
-                        ha="right", va="top", fontsize=9, color=INK_2)
+            ax.annotate(
+                "Pauli twirl = 1",
+                (ax.get_xlim()[1], 1),
+                xytext=(-4, -4),
+                textcoords="offset points",
+                ha="right",
+                va="top",
+                fontsize=9,
+                color=INK_2,
+            )
             bottom, top = min(0.98, ax.get_ylim()[0]), ax.get_ylim()[1]
-            ax.set_ylim(bottom, top + 0.4 * (top - bottom))  # Headroom for the legend, clear of the data.
+            ax.set_ylim(
+                bottom, top + 0.4 * (top - bottom)
+            )  # Headroom for the legend, clear of the data.
             ax.legend(loc="upper left", fontsize=9)
     save(fig, out, "extended")
 

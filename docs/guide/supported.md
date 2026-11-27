@@ -57,9 +57,11 @@ constructs an iSWAP circuit directly in Stim and uses Deltakit offline to attach
   runs never accidentally share the same random stream across workers.
 - **Pass `deltakit_stim.Circuit` to `Circuit.from_stim_circuit()`.** When using
   Deltakit to add noise to a circuit built in Stim, Deltakit's
-  `Circuit.from_stim_circuit()` expects its own `deltakit_stim.Circuit` class.
-  Passing an upstream `stim.Circuit` to Deltakit 0.10.2 silently returns an empty
-  circuit—convert via `deltakit_stim.Circuit(str(circuit))` instead.
+  `Circuit.from_stim_circuit()` expects its own `deltakit_stim.Circuit` class
+  from Deltakit 0.9 on. Passing an upstream `stim.Circuit` to Deltakit 0.9.0 or
+  0.10.2 silently returns an empty circuit—convert via
+  `deltakit_stim.Circuit(str(circuit))` instead. Deltakit 0.8 has no Stim fork
+  and reads a `stim.Circuit` directly.
 
 ## Versions and dependencies
 

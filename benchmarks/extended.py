@@ -70,7 +70,13 @@ REALISTIC = {"noise_type": "full", "coherent": COHERENT}
 COHERENT_ONLY = {"noise_type": "coherent"}
 
 # The decoder qldpc.py uses for the bivariate bicycle codes.
-BP_OSD = dict(max_iter=100, bp_method="minimum_sum", ms_scaling_factor=0.625, osd_method="osd0", osd_order=0)
+BP_OSD = {
+    "max_iter": 100,
+    "bp_method": "minimum_sum",
+    "ms_scaling_factor": 0.625,
+    "osd_method": "osd0",
+    "osd_order": 0,
+}
 
 
 # -----------------------------------------------------------------------------
@@ -78,7 +84,9 @@ BP_OSD = dict(max_iter=100, bp_method="minimum_sum", ms_scaling_factor=0.625, os
 # -----------------------------------------------------------------------------
 
 
-def failures(dets: np.ndarray, obs: np.ndarray, dem: stim.DetectorErrorModel, qldpc: bool) -> np.ndarray:
+def failures(
+    dets: np.ndarray, obs: np.ndarray, dem: stim.DetectorErrorModel, qldpc: bool
+) -> np.ndarray:
     """Which shots the decoder gets wrong."""
     if not qldpc:
         predicted = pymatching.Matching.from_detector_error_model(dem).decode_batch(dets)
@@ -102,11 +110,21 @@ def counts(dets: np.ndarray, obs: np.ndarray, dem_text: str, qldpc: bool) -> dic
     }
 
 
-def maestro_chunk(circuit_text: str, dem_text: str, noise: dict, method: str, tolerance: float | None,
-                  qldpc: bool, shots: int, seed: int) -> dict:
+def maestro_chunk(
+    circuit_text: str,
+    dem_text: str,
+    noise: dict,
+    method: str,
+    tolerance: float | None,
+    qldpc: bool,
+    shots: int,
+    seed: int,
+) -> dict:
     """``shots`` shots on the extended stabilizer (pruned at ``tolerance``) or the statevector, counted."""
     config = {} if tolerance is None else {"extended_stabilizer_amplitude_tolerance": tolerance}
-    backend = MaestroBackend(simulation_type=EXTENDED if method == "extended" else STATEVECTOR, **config)
+    backend = MaestroBackend(
+        simulation_type=EXTENDED if method == "extended" else STATEVECTOR, **config
+    )
     sampler = backend.compile_sampler(stim.Circuit(circuit_text), decoder=None, seed=seed, **noise)
     t0 = time.perf_counter()
     dets, obs = sampler.sample_detection_events(shots)
@@ -143,39 +161,80 @@ def prepare(circuit: stim.Circuit, noise: dict) -> tuple[str, str, str]:
 def agreement(a: dict, b: dict) -> dict:
     """z-scores of two summaries, detection rate and LEP."""
     return {
-        "z_detection_rate": z_score((a["detection_rate"], a["detection_rate_err"]),
-                                    (b["detection_rate"], b["detection_rate_err"])),
+        "z_detection_rate": z_score(
+            (a["detection_rate"], a["detection_rate_err"]),
+            (b["detection_rate"], b["detection_rate_err"]),
+        ),
         "z_lep": z_score((a["lep"], a["lep_err"]), (b["lep"], b["lep_err"])),
     }
 
 
 def short(r: dict) -> str:
     t = f" {r['seconds_per_shot']:.3f} s/shot" if r.get("seconds_per_shot") else ""
-    return (f"rate {r['detection_rate']:.5f}±{r['detection_rate_err']:.5f} "
-            f"LEP {r['lep']:.5f}±{r['lep_err']:.5f} ({r['errors']} in {r['shots']:,}){t}")
+    return (
+        f"rate {r['detection_rate']:.5f}±{r['detection_rate_err']:.5f} "
+        f"LEP {r['lep']:.5f}±{r['lep_err']:.5f} ({r['errors']} in {r['shots']:,}){t}"
+    )
 
 
-def compare_to_twirl(pool, label: str, circuit: stim.Circuit, qldpc: bool, shots: int, chunk: int,
-                     check_shots: int, twirl_shots: int, seed: int) -> dict:
+def compare_to_twirl(
+    pool,
+    label: str,
+    circuit: stim.Circuit,
+    qldpc: bool,
+    shots: int,
+    chunk: int,
+    check_shots: int,
+    twirl_shots: int,
+    seed: int,
+) -> dict:
     """Coherent at TOLERANCE against its twirl, and against itself at CHECK_TOLERANCE."""
     text, twirl, dem = prepare(circuit, REALISTIC)
-    coherent = run(pool, functools.partial(maestro_chunk, text, dem, REALISTIC, "extended", TOLERANCE, qldpc),
-                   shots, chunk, seed)
+    coherent = run(
+        pool,
+        functools.partial(maestro_chunk, text, dem, REALISTIC, "extended", TOLERANCE, qldpc),
+        shots,
+        chunk,
+        seed,
+    )
     print(f"{label} tolerance {TOLERANCE:g}: {short(coherent)}", flush=True)
     # The check is slower a shot: spread its fewer shots over every worker.
     check_chunk = max(1, min(chunk, check_shots // WORKERS))
-    check = run(pool, functools.partial(maestro_chunk, text, dem, REALISTIC, "extended", CHECK_TOLERANCE, qldpc),
-                check_shots, check_chunk, seed + 500_000)
+    check = run(
+        pool,
+        functools.partial(maestro_chunk, text, dem, REALISTIC, "extended", CHECK_TOLERANCE, qldpc),
+        check_shots,
+        check_chunk,
+        seed + 500_000,
+    )
     z = agreement(coherent, check)
-    print(f"{label} tolerance {CHECK_TOLERANCE:g}: {short(check)} │ z rate {z['z_detection_rate']:+.2f} "
-          f"LEP {z['z_lep']:+.2f}", flush=True)
-    pauli = run(pool, functools.partial(twirl_chunk, twirl, dem, qldpc), twirl_shots,
-                min(TWIRL_CHUNK, max(1, twirl_shots // WORKERS)), seed + 900_000)
+    print(
+        f"{label} tolerance {CHECK_TOLERANCE:g}: {short(check)} │ z rate {z['z_detection_rate']:+.2f} "
+        f"LEP {z['z_lep']:+.2f}",
+        flush=True,
+    )
+    pauli = run(
+        pool,
+        functools.partial(twirl_chunk, twirl, dem, qldpc),
+        twirl_shots,
+        min(TWIRL_CHUNK, max(1, twirl_shots // WORKERS)),
+        seed + 900_000,
+    )
     r = ratios(coherent, pauli)
-    print(f"{label} twirl: {short(pauli)} │ coherent/twirl rate {r['detection_rate_ratio']:.4f}"
-          f"±{r['detection_rate_ratio_err']:.4f} LEP {r['lep_ratio']:.3f}±{r['lep_ratio_err']:.3f}", flush=True)
-    return {"qubits": circuit.num_qubits, "detectors": circuit.num_detectors, "coherent": coherent,
-            "check": check, "check_agreement": z, "twirl": pauli, **r}
+    print(
+        f"{label} twirl: {short(pauli)} │ coherent/twirl rate {r['detection_rate_ratio']:.4f}"
+        f"±{r['detection_rate_ratio_err']:.4f} LEP {r['lep_ratio']:.3f}±{r['lep_ratio_err']:.3f}",
+        flush=True,
+    )
+    return {
+        "qubits": circuit.num_qubits,
+        "detectors": circuit.num_detectors,
+        "coherent": coherent,
+        "check": check,
+        "check_agreement": z,
+        "twirl": pauli,
+        **r,
+    }
 
 
 # -----------------------------------------------------------------------------
@@ -195,16 +254,37 @@ def part_exact(pool):
     for c, (case, noise) in enumerate(EXACT_CASES.items()):
         text, _, dem = prepare(circuit, noise)
         seed = SEED + 10_000_000 * (c + 1)  # Chunks count up from here: no two runs share a seed.
-        exact = run(pool, functools.partial(maestro_chunk, text, dem, noise, "statevector", None, False),
-                    EXACT_SHOTS, EXACT_CHUNK, seed)
+        exact = run(
+            pool,
+            functools.partial(maestro_chunk, text, dem, noise, "statevector", None, False),
+            EXACT_SHOTS,
+            EXACT_CHUNK,
+            seed,
+        )
         print(f"{case}: statevector {short(exact)}", flush=True)
         for t, tolerance in enumerate(EXACT_TOLERANCES):
-            r = run(pool, functools.partial(maestro_chunk, text, dem, noise, "extended", tolerance, False),
-                    EXACT_SHOTS, EXACT_CHUNK, seed + 100_000 * (t + 1))
-            records.append({"case": case, **noise, "tolerance": tolerance, "extended": r, "statevector": exact,
-                            **agreement(r, exact)})
-            print(f"{case}: tolerance {tolerance:g} {short(r)} │ z rate {records[-1]['z_detection_rate']:+.2f} "
-                  f"LEP {records[-1]['z_lep']:+.2f}", flush=True)
+            r = run(
+                pool,
+                functools.partial(maestro_chunk, text, dem, noise, "extended", tolerance, False),
+                EXACT_SHOTS,
+                EXACT_CHUNK,
+                seed + 100_000 * (t + 1),
+            )
+            records.append(
+                {
+                    "case": case,
+                    **noise,
+                    "tolerance": tolerance,
+                    "extended": r,
+                    "statevector": exact,
+                    **agreement(r, exact),
+                }
+            )
+            print(
+                f"{case}: tolerance {tolerance:g} {short(r)} │ z rate {records[-1]['z_detection_rate']:+.2f} "
+                f"LEP {records[-1]['z_lep']:+.2f}",
+                flush=True,
+            )
         save("extended_exact", records, **meta, complete=False)  # Keep what's done.
     save("extended_exact", records, **meta, complete=True)
 
@@ -223,12 +303,26 @@ SURFACE_TWIRL_SHOTS = 20_000_000
 
 def part_surface(pool):
     records = []
-    meta = {"base_noise": "SI1000", "p": P, **REALISTIC, "tolerance": TOLERANCE,
-            "check_tolerance": CHECK_TOLERANCE}
+    meta = {
+        "base_noise": "SI1000",
+        "p": P,
+        **REALISTIC,
+        "tolerance": TOLERANCE,
+        "check_tolerance": CHECK_TOLERANCE,
+    }
     for i, d in enumerate(SURFACE_D):
         circuit = surface_code(d, "SI1000", P)
-        r = compare_to_twirl(pool, f"rotated d={d}", circuit, False, SURFACE_SHOTS[d], SURFACE_CHUNK[d],
-                             SURFACE_CHECK_SHOTS[d], SURFACE_TWIRL_SHOTS, SEED + 30_000_000 + 1_000_000 * i)
+        r = compare_to_twirl(
+            pool,
+            f"rotated d={d}",
+            circuit,
+            False,
+            SURFACE_SHOTS[d],
+            SURFACE_CHUNK[d],
+            SURFACE_CHECK_SHOTS[d],
+            SURFACE_TWIRL_SHOTS,
+            SEED + 30_000_000 + 1_000_000 * i,
+        )
         records.append({"code": "rotated", "d": d, "rounds": d, **r})
         save("extended_surface", records, **meta, complete=False)  # Keep what's done.
     save("extended_surface", records, **meta, complete=True)
@@ -247,11 +341,28 @@ QLDPC_TWIRL_SHOTS = 200_000
 
 def part_qldpc(pool):
     circuit = memory_circuit(bivariate_bicycle(72), "SI1000", P, 6)
-    r = compare_to_twirl(pool, "[[72,12,6]]", circuit, True, QLDPC_SHOTS, QLDPC_CHUNK, QLDPC_CHECK_SHOTS,
-                         QLDPC_TWIRL_SHOTS, SEED + 60_000_000)
-    save("extended_qldpc", [{"code": "[[72,12,6]]", "d": 6, "rounds": 6, **r}], base_noise="SI1000", p=P,
-         **REALISTIC, tolerance=TOLERANCE, check_tolerance=CHECK_TOLERANCE,
-         decoder={"name": "BP-OSD (ldpc), OSD-0", **BP_OSD}, complete=True)
+    r = compare_to_twirl(
+        pool,
+        "[[72,12,6]]",
+        circuit,
+        True,
+        QLDPC_SHOTS,
+        QLDPC_CHUNK,
+        QLDPC_CHECK_SHOTS,
+        QLDPC_TWIRL_SHOTS,
+        SEED + 60_000_000,
+    )
+    save(
+        "extended_qldpc",
+        [{"code": "[[72,12,6]]", "d": 6, "rounds": 6, **r}],
+        base_noise="SI1000",
+        p=P,
+        **REALISTIC,
+        tolerance=TOLERANCE,
+        check_tolerance=CHECK_TOLERANCE,
+        decoder={"name": "BP-OSD (ldpc), OSD-0", **BP_OSD},
+        complete=True,
+    )
 
 
 PARTS = {"exact": part_exact, "surface": part_surface, "qldpc": part_qldpc}

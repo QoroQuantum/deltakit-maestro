@@ -51,12 +51,15 @@ RATE_P = [float(p) for p in _P.split(",")] if _P else [0.0005, 0.001, 0.0015, 0.
 # logical error rate is too low to measure in reasonable time.
 LOGICAL_P = {n: RATE_P if _P else ps for n, ps in {72: RATE_P, 144: [0.001, 0.0015, 0.002]}.items()}
 SEED = 2026
-RATE_SHOTS = int(os.environ.get("RATE_SHOTS", 20_000))  # T1, shot by shot
-TWIRL_RATE_SHOTS = int(os.environ.get("TWIRL_RATE_SHOTS", 1_000_000))  # Pauli frames
+RATE_SHOTS = int(os.environ.get("RATE_SHOTS", "20_000"))  # T1, shot by shot
+TWIRL_RATE_SHOTS = int(os.environ.get("TWIRL_RATE_SHOTS", "1_000_000"))  # Pauli frames
 # Per code: (max shots, max errors) for each arm at each strength.
 LIMITS = {
-    72: (int(os.environ.get("MAX_SHOTS", 300_000)), int(os.environ.get("MAX_ERRORS", 500))),
-    144: (int(os.environ.get("MAX_SHOTS_144", 40_000)), int(os.environ.get("MAX_ERRORS_144", 300))),
+    72: (int(os.environ.get("MAX_SHOTS", "300_000")), int(os.environ.get("MAX_ERRORS", "500"))),
+    144: (
+        int(os.environ.get("MAX_SHOTS_144", "40_000")),
+        int(os.environ.get("MAX_ERRORS_144", "300")),
+    ),
 }
 
 # The same decoder for both arms: BP with localised statistics decoding,
@@ -66,7 +69,13 @@ LIMITS = {
 # on the benchmark machine, against 47 s) and a sixth of the memory.
 DECODER_NAME = "BP-LSD (ldpc), LSD-CS order 2"
 DECODER_CLASS = BpLsd
-DECODER = dict(max_iter=100, bp_method="minimum_sum", ms_scaling_factor=0.625, lsd_method="lsd_cs", lsd_order=2)
+DECODER = {
+    "max_iter": 100,
+    "bp_method": "minimum_sum",
+    "ms_scaling_factor": 0.625,
+    "lsd_method": "lsd_cs",
+    "lsd_order": 2,
+}
 
 
 def circuit(n: int, p: float):
@@ -88,7 +97,9 @@ def rate_summary(dets: np.ndarray) -> tuple[float, float]:
 
 def part_rates(backend: MaestroBackend) -> None:
     records = []
-    print(f"{'code':<14} {'p':>6} │ {'T1 det rate':>20} {'twirl det rate':>20} {'twirl/T1':>9} {'z':>6} │ {'shots/CPU-s T1':>14} {'twirl':>9}")
+    print(
+        f"{'code':<14} {'p':>6} │ {'T1 det rate':>20} {'twirl det rate':>20} {'twirl/T1':>9} {'z':>6} │ {'shots/CPU-s T1':>14} {'twirl':>9}"
+    )
     for n, d in CODES.items():
         for p in RATE_P:
             noisy = circuit(n, p)
@@ -137,13 +148,13 @@ def part_rates(backend: MaestroBackend) -> None:
 
 def part_logical(backend: MaestroBackend) -> None:
     tasks = []
-    for n in CODES:
+    for n, d in CODES.items():
         max_shots, max_errors = LIMITS[n]
         options = sinter.CollectionOptions(max_shots=max_shots, max_errors=max_errors)
         for p in LOGICAL_P[n]:
             noisy = circuit(n, p)
             # The decoder is in the metadata so that a resumed run can't mix decoders.
-            meta = {"n": n, "d": CODES[n], "p": p, "t1": p, "decoder": DECODER_NAME}
+            meta = {"n": n, "d": d, "p": p, "t1": p, "decoder": DECODER_NAME}
             twirl = backend.twirled_circuit(noisy, t1=p)
             for arm, task in (
                 ("t1", backend.as_sinter_task(noisy, t1=p, json_metadata={**meta, "arm": "t1"})),
@@ -195,8 +206,16 @@ def part_logical(backend: MaestroBackend) -> None:
                 + f" {p:>6} │ {la[0]:>10.3e} ± {la[1]:.1e} {lb[0]:>10.3e} ± {lb[1]:.1e} "
                 f"{ratio:>9.3f} {z_score(lb, la):>6.1f}"
             )
-    save("qldpc_logical", records, decoder={"name": DECODER_NAME, **DECODER},
-         limits={f"[[{n},12,{CODES[n]}]]": {"max_shots": s, "max_errors": e} for n, (s, e) in LIMITS.items() if n in CODES})
+    save(
+        "qldpc_logical",
+        records,
+        decoder={"name": DECODER_NAME, **DECODER},
+        limits={
+            f"[[{n},12,{CODES[n]}]]": {"max_shots": s, "max_errors": e}
+            for n, (s, e) in LIMITS.items()
+            if n in CODES
+        },
+    )
 
 
 def main():

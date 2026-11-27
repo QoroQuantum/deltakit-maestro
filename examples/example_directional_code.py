@@ -42,7 +42,10 @@ Usage:
 
 # Deltakit must be imported before pymatching or ldpc's dependants load: with
 # pymatching 2.4 loaded first, Deltakit's circuit builders fail.
-import deltakit_stim
+try:  # Deltakit 0.9 on reads its own Stim fork
+    from deltakit_stim import Circuit as DeltakitStimCircuit
+except ImportError:  # Deltakit 0.8 reads Stim
+    from stim import Circuit as DeltakitStimCircuit
 from deltakit.circuit import Circuit
 from deltakit.circuit.gates import ISWAP, S_DAG, H
 from deltakit.explorer.qpu import QPU, NativeGateSetAndTimes, SI1000Noise
@@ -162,9 +165,7 @@ def directional_code(alpha: int, beta: int, d: int, rounds: int) -> tuple[stim.C
     for (is_x, support_set), (m, xy) in previous.items():
         if not is_x:
             recs = [m, *(data_record[s] for s in support_set)]
-            circuit.append(
-                "DETECTOR", [stim.target_rec(i - measured) for i in recs], [*xy, rounds]
-            )
+            circuit.append("DETECTOR", [stim.target_rec(i - measured) for i in recs], [*xy, rounds])
 
     checks = {
         kind: np.array(
@@ -259,9 +260,9 @@ def to_iswap(circuit: stim.Circuit) -> stim.Circuit:
 def with_si1000(circuit: stim.Circuit, p: float) -> stim.Circuit:
     """``circuit`` with Deltakit's SI1000(p) noise, on a QPU whose gates are
     those the circuit uses."""
-    # Circuit.from_stim_circuit reads Deltakit's Stim fork; given a stim.Circuit
-    # it returns an empty circuit.
-    deltakit_circuit = Circuit.from_stim_circuit(deltakit_stim.Circuit(str(circuit)))
+    # From Deltakit 0.9, Circuit.from_stim_circuit reads Deltakit's Stim fork;
+    # given a stim.Circuit it returns an empty circuit.
+    deltakit_circuit = Circuit.from_stim_circuit(DeltakitStimCircuit(str(circuit)))
     gates = NativeGateSetAndTimes(
         one_qubit_gates=dict.fromkeys([H, S_DAG], 1.0), two_qubit_gates={ISWAP: 1.0}
     )
@@ -342,14 +343,20 @@ def main():
     circuit.detector_error_model()  # raises if a detector or observable isn't deterministic
     print(f"  rotated N{ALPHA}E{BETA}N{ALPHA}, d={D}: [[{n},{k}]] on {circuit.num_qubits} qubits")
     print(f"  torus v1=({-BETA * D // 2}, {ALPHA * D}), v2=({BETA * D // 2}, {ALPHA * D})")
-    print(f"  stabilisers of weight {2 * ALPHA + BETA}, {2 * ALPHA + BETA} CPSWAP layers a round, {ROUNDS} rounds")
-    print(f"  {circuit.num_detectors} detectors and {circuit.num_observables} observables, all deterministic")
+    print(
+        f"  stabilisers of weight {2 * ALPHA + BETA}, {2 * ALPHA + BETA} CPSWAP layers a round, {ROUNDS} rounds"
+    )
+    print(
+        f"  {circuit.num_detectors} detectors and {circuit.num_observables} observables, all deterministic"
+    )
 
     print(f"\n2. The iSWAP circuit with SI1000(p={P})")
     noisy = with_si1000(to_iswap(circuit), P)
     noisy.detector_error_model()  # still deterministic
     counts = Counter(inst.name for inst in noisy.flattened() for _ in inst.target_groups())
-    print("  operations: " + "  ".join(f"{g}×{counts[g]}" for g in ("R", "H", "S_DAG", "ISWAP", "M")))
+    print(
+        "  operations: " + "  ".join(f"{g}×{counts[g]}" for g in ("R", "H", "S_DAG", "ISWAP", "M"))
+    )
     noise = sorted(n for n in counts if stim.gate_data(n).is_noisy_gate and n != "M")
     print("  noise:      " + "  ".join(f"{n}×{counts[n]}" for n in noise) + ", and M(p) flips")
     first_round = [i for i, c in noisy.get_detector_coordinates().items() if c[2] == 0]
@@ -367,14 +374,18 @@ def main():
         m, s = rate(maestro_dets.mean(1)), rate(stim_dets.mean(1))
         print(f"  detection rate, {SHOTS_PAULI:,} shots each:")
         print(f"    Maestro {m[0]:.5f} ± {m[1]:.5f}")
-        print(f"    Stim    {s[0]:.5f} ± {s[1]:.5f}   ratio {m[0] / s[0]:.4f}, z {z_score(m, s):+.2f}")
+        print(
+            f"    Stim    {s[0]:.5f} ± {s[1]:.5f}   ratio {m[0] / s[0]:.4f}, z {z_score(m, s):+.2f}"
+        )
     else:
         print(skipped)
 
     print(f"\n4. T1 decay (gamma={T1}) against its Pauli twirl, decoded alike with BP-OSD")
     if runs_iswap:
         decay = backend.compile_sampler(noisy, decoder=None, seed=SEED, t1=T1)
-        twirl = backend.compile_sampler(backend.twirled_circuit(noisy, t1=T1), decoder=None, seed=SEED)
+        twirl = backend.compile_sampler(
+            backend.twirled_circuit(noisy, t1=T1), decoder=None, seed=SEED
+        )
         assert twirl.task.detector_error_model == decay.task.detector_error_model
         decoder = BpOsd(decay.task.detector_error_model)
         print("  detection rate:")

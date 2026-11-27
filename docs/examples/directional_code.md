@@ -92,7 +92,8 @@ Two things about Deltakit 0.10.2 shaped this step:
 
 - `Circuit.from_stim_circuit` reads Deltakit's own Stim fork, `deltakit_stim`.
   Given a `stim.Circuit`, it returns an empty circuit, so the circuit goes in
-  as `deltakit_stim.Circuit(str(circuit))`.
+  as `deltakit_stim.Circuit(str(circuit))`. Deltakit 0.8 has no fork and reads
+  a `stim.Circuit`, which the example falls back to.
 - `QPU.compile_circuit` to a native gate set of `ISWAP` gave this circuit
   non-deterministic detectors, even when its input was already in iSWAP form.
   So the gates are rewritten in Stim, and Deltakit only adds the noise with

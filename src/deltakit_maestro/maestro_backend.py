@@ -499,7 +499,13 @@ def _column_layout(circuit: stim.Circuit) -> list[int] | None:
         return None
     used = set()
     for instruction in circuit.flattened():
-        if instruction.name in ("QUBIT_COORDS", "DETECTOR", "OBSERVABLE_INCLUDE", "SHIFT_COORDS", "TICK"):
+        if instruction.name in (
+            "QUBIT_COORDS",
+            "DETECTOR",
+            "OBSERVABLE_INCLUDE",
+            "SHIFT_COORDS",
+            "TICK",
+        ):
             continue
         used.update(t.qubit_value for t in instruction.targets_copy() if t.qubit_value is not None)
     if not used <= coords.keys():

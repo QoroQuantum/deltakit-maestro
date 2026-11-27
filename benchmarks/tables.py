@@ -349,7 +349,13 @@ def coherent(data: dict):
 
 
 def ms(seconds: float | None) -> str:
-    return "" if seconds is None else f"{seconds * 1e3:.1f}" if seconds < 1 else f"{seconds * 1e3:,.0f}"
+    return (
+        ""
+        if seconds is None
+        else f"{seconds * 1e3:.1f}"
+        if seconds < 1
+        else f"{seconds * 1e3:,.0f}"
+    )
 
 
 def extended_exact(data: dict):
@@ -358,12 +364,28 @@ def extended_exact(data: dict):
     for case in dict.fromkeys(r["case"] for r in data["results"]):
         rows = [r for r in data["results"] if r["case"] == case]
         sv = rows[0]["statevector"]
-        lines = [["statevector (exact)", f"{sv['detection_rate']:.5f}", "", f"{sv['lep']:.4f}", "",
-                  ms(sv["seconds_per_shot"])]]
+        lines = [
+            [
+                "statevector (exact)",
+                f"{sv['detection_rate']:.5f}",
+                "",
+                f"{sv['lep']:.4f}",
+                "",
+                ms(sv["seconds_per_shot"]),
+            ]
+        ]
         for r in rows:
             e = r["extended"]
-            lines.append([f"tolerance {r['tolerance']:g}", f"{e['detection_rate']:.5f}", f"{r['z_detection_rate']:+.1f}",
-                          f"{e['lep']:.4f}", f"{r['z_lep']:+.1f}", ms(e["seconds_per_shot"])])
+            lines.append(
+                [
+                    f"tolerance {r['tolerance']:g}",
+                    f"{e['detection_rate']:.5f}",
+                    f"{r['z_detection_rate']:+.1f}",
+                    f"{e['lep']:.4f}",
+                    f"{r['z_lep']:+.1f}",
+                    ms(e["seconds_per_shot"]),
+                ]
+            )
         print(f"{case}, {sv['shots']:,} shots each:\n")
         table(["Run", "Detection rate", "z", "LEP", "z", "ms/shot"], lines)
     if not data.get("complete", True):
@@ -379,25 +401,44 @@ def extended_twirl(data: dict):
         name = f"rotated d={r['d']}" if r.get("code") == "rotated" else r["code"]
         enough = c["errors"] >= 100  # Fewer logical errors say little about a ratio.
         check_ratio = k["detection_rate"] / t["detection_rate"]
-        check_err = check_ratio * np.hypot(k["detection_rate_err"] / k["detection_rate"],
-                                           t["detection_rate_err"] / t["detection_rate"])
-        lines.append([
-            name,
-            str(r["qubits"]),
-            f"{t['detection_rate']:.4f}",
-            f"{c['detection_rate']:.4f}",
-            pm(r["detection_rate_ratio"], r["detection_rate_ratio_err"], 3),
-            pm(r["lep_ratio"], r["lep_ratio_err"], 2) if enough else "—",
-            f"{k['detection_rate']:.4f}",
-            pm(check_ratio, check_err, 3),
-            f"{r['check_agreement']['z_detection_rate']:+.1f}",
-            f"{c['seconds_per_shot']:.3g}",
-            f"{k['seconds_per_shot']:.3g}",
-            f"{c['shots']:,} / {k['shots']:,}",
-        ])
+        check_err = check_ratio * np.hypot(
+            k["detection_rate_err"] / k["detection_rate"],
+            t["detection_rate_err"] / t["detection_rate"],
+        )
+        lines.append(
+            [
+                name,
+                str(r["qubits"]),
+                f"{t['detection_rate']:.4f}",
+                f"{c['detection_rate']:.4f}",
+                pm(r["detection_rate_ratio"], r["detection_rate_ratio_err"], 3),
+                pm(r["lep_ratio"], r["lep_ratio_err"], 2) if enough else "—",
+                f"{k['detection_rate']:.4f}",
+                pm(check_ratio, check_err, 3),
+                f"{r['check_agreement']['z_detection_rate']:+.1f}",
+                f"{c['seconds_per_shot']:.3g}",
+                f"{k['seconds_per_shot']:.3g}",
+                f"{c['shots']:,} / {k['shots']:,}",
+            ]
+        )
     tol, check = f"{data['tolerance']:g}", f"{data['check_tolerance']:g}"
-    table(["Code", "Qubits", "Twirl", f"Coherent, {tol}", "Ratio", "LEP ratio", f"Coherent, {check}", "Ratio",
-           "z", f"s/shot, {tol}", f"s/shot, {check}", "Shots"], lines)
+    table(
+        [
+            "Code",
+            "Qubits",
+            "Twirl",
+            f"Coherent, {tol}",
+            "Ratio",
+            "LEP ratio",
+            f"Coherent, {check}",
+            "Ratio",
+            "z",
+            f"s/shot, {tol}",
+            f"s/shot, {check}",
+            "Shots",
+        ],
+        lines,
+    )
     if not data.get("complete", True):
         print("(incomplete: the run is still going or stopped early)\n")
 
@@ -423,15 +464,32 @@ def qldpc_rates(data: dict):
         ]
         for r in data["results"]
     ]
-    table(["Code", "p", "First round, `T1`", "Twirl", "Ratio", "All rounds, `T1`", "Twirl", "Ratio", "z"], rows)
+    table(
+        [
+            "Code",
+            "p",
+            "First round, `T1`",
+            "Twirl",
+            "Ratio",
+            "All rounds, `T1`",
+            "Twirl",
+            "Ratio",
+            "z",
+        ],
+        rows,
+    )
     speeds = {}
     for r in data["results"]:
         speeds.setdefault(bb(r), []).append(r)
     table(
         ["Code", "Qubits", "`T1` decay, shot by shot", "Twirl, Pauli frames"],
         [
-            [code, str(rs[0]["qubits"]), rate(np.mean([r["t1_shots_per_cpu_second"] for r in rs])),
-             rate(np.mean([r["twirl_shots_per_cpu_second"] for r in rs]))]
+            [
+                code,
+                str(rs[0]["qubits"]),
+                rate(np.mean([r["t1_shots_per_cpu_second"] for r in rs])),
+                rate(np.mean([r["twirl_shots_per_cpu_second"] for r in rs])),
+            ]
             for code, rs in speeds.items()
         ],
     )
@@ -447,8 +505,18 @@ def qldpc_logical(data: dict):
         ratio = b[0] / a[0]
         err = ratio * np.hypot(*(np.sqrt((1 - x) / (x * n)) for x, n in (a, b)))
         fmt = (lambda x: f"{x:.2e}") if a[0] < 1e-2 else (lambda x: f"{x:.4f}")
-        rows.append([bb(r), f"{r['p']:g}", fmt(a[0]), fmt(b[0]), pm(ratio, err, 2), f"{r['z']:+.1f}",
-                     f"{r['t1_errors']:,} in {r['t1_shots']:,}", f"{r['twirl_errors']:,} in {r['twirl_shots']:,}"])
+        rows.append(
+            [
+                bb(r),
+                f"{r['p']:g}",
+                fmt(a[0]),
+                fmt(b[0]),
+                pm(ratio, err, 2),
+                f"{r['z']:+.1f}",
+                f"{r['t1_errors']:,} in {r['t1_shots']:,}",
+                f"{r['twirl_errors']:,} in {r['twirl_shots']:,}",
+            ]
+        )
     table(["Code", "p", "LEP, `T1`", "Twirl", "Ratio", "z", "`T1` errors", "Twirl errors"], rows)
     print(f"Decoder: {data['decoder']}\n")
 
@@ -457,13 +525,24 @@ def qldpc_decoders(data: dict):
     """Fast decoders against BP-OSD-CS 7 on the same shots."""
     environment(data)
     rows = [
-        [bb(r), f"{r['p']:g}", r["decoder"], f"{r['failures'] / r['shots']:.4f}",
-         f"+{r['fail_only_this']} −{r['fail_only_reference']}" if r["decoder"] != data["reference"] else "",
-         f"{r['cpu_ms_per_shot'] / 1e3:.2f}", f"{r['peak_worker_gb']:.1f}"]
+        [
+            bb(r),
+            f"{r['p']:g}",
+            r["decoder"],
+            f"{r['failures'] / r['shots']:.4f}",
+            f"+{r['fail_only_this']} −{r['fail_only_reference']}"
+            if r["decoder"] != data["reference"]
+            else "",
+            f"{r['cpu_ms_per_shot'] / 1e3:.2f}",
+            f"{r['peak_worker_gb']:.1f}",
+        ]
         for r in data["results"]
     ]
-    table(["Code", "p", "Decoder", "Failure rate", "Against OSD-CS 7", "CPU s a shot", "GB a worker"], rows,
-          align="lrlrrrr")
+    table(
+        ["Code", "p", "Decoder", "Failure rate", "Against OSD-CS 7", "CPU s a shot", "GB a worker"],
+        rows,
+        align="lrlrrrr",
+    )
 
 
 def main():
