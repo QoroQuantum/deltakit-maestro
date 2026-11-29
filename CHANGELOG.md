@@ -23,7 +23,9 @@ Documentation only: the package is the same as 0.2.0.
   sweep, and the 0.3.16 release for the matrix product state. These are the
   builds the 0.2.0 entry's "with Maestro 0.3.16" refers to.
 - The coherent noise notebook ran again on Maestro 0.3.16, and the Coherent
-  noise and Bond dimension pages quote its new numbers.
+  noise and Bond dimension pages quote its new numbers. On 0.3.16 coherent noise
+  on the rotated d=3 code holds from χ=16, so the notes `example_bond_dimension.py`
+  prints, and its page, no longer say χ=16 is still a little high.
 
 ## [0.2.0]
 

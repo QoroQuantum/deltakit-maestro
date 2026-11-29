@@ -83,9 +83,9 @@ detection-event rate against the Stabilizer Pauli-twirl baseline:
 ```
 
 Notice the trap at `χ=8`: even though the noiseless circuit was exact at `χ=8`,
-with coherent noise `χ=8` inflates the excess over the twirl to about `+0.061`,
-more than double the converged excess (about `+0.025`) where `χ=32` and `χ=64`
-agree within error bars.
+with coherent noise `χ=8` inflates the excess over the twirl to about `+0.060`,
+more than double the converged excess (about `+0.022`) where `χ=16`, `χ=32` and
+`χ=64` agree within error bars.
 
 ## Key takeaways
 
