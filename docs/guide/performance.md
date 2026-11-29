@@ -37,14 +37,14 @@ thread count.
 
 ## Coherent noise
 
-Coherent noise runs on `MatrixProductState` (`χ=32` by default): ~9.6 ms per shot
-on the rotated `d=3` surface code on the 30-thread x86 machine above. Because a
-single MPS sampler already distributes shots across available cores, one
-`simulate()` or `compile_sampler()` call achieves roughly the same throughput as
-multi-worker `sinter.collect`.
+Coherent noise runs on `MatrixProductState` (`χ=32` by default): ~3.8 ms per shot
+on the rotated `d=3` surface code on the 30-thread x86 machine above, with
+Maestro 0.3.16. Because a single MPS sampler already distributes shots across
+available cores, one `simulate()` or `compile_sampler()` call achieves roughly
+the same throughput as multi-worker `sinter.collect`.
 
-- **Faster `d=3` option:** on 17 qubits, Maestro's exact `Statevector` is nearly
-  5× faster (2.0 ms/shot vs. 9.6 ms/shot). Pass
+- **Faster `d=3` option:** on 17 qubits, Maestro's exact `Statevector` is about
+  2× faster (1.9 ms/shot vs. 3.8 ms/shot). Pass
   `simulation_type=maestro.SimulationType.Statevector` to `MaestroBackend`.
 - **1D chains:** repetition codes keep a small MPS bond dimension and scale to
   101 qubits at 0.91 s/shot across 30 threads (see

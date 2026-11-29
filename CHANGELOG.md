@@ -12,6 +12,11 @@ Documentation only: the package is the same as 0.2.0.
   events. The 0.2.0 docs reported that, and the 0.2.0 entry below repeats it;
   it doesn't hold for the release. The Bond dimension and Matrix product state
   pages now say so. Every other result reproduced.
+- On Maestro 0.3.16 a coherent shot of the rotated d=3 code takes 3.8 ms on the
+  matrix product state, where the pre-release build took 9.6 ms. The exact
+  statevector, at 1.9 ms, is now about twice as fast on that code, not five
+  times; the Performance, When to use and Matrix product state pages give the
+  new times. The times on repetition codes didn't change.
 - The benchmark pages name the Maestro build each ran on: a pre-release build
   of 0.3.16 (`655dca4`) for most of them, the branch of the pull request that
   added the extended stabilizer's pruning for that page, 0.3.15 for the coherent

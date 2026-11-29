@@ -37,10 +37,10 @@ over-rotations. Maestro's matrix product state (MPS) simulator runs them and
 matches exact statevector simulations across every tested circuit (see
 [Matrix product state](../benchmarks/mps.md)):
 
-- Rotated `d=3` surface code (17 qubits): ~10 ms per shot on MPS (or ~2.0 ms on
+- Rotated `d=3` surface code (17 qubits): ~3.8 ms per shot on MPS (or ~1.9 ms on
   `Statevector`).
 - Repetition codes up to 101 qubits: ~0.91 s per shot across 30 threads, far
-  beyond statevector memory limits (at 25 qubits, a statevector takes 12.7 s per
+  beyond statevector memory limits (at 25 qubits, a statevector takes 12.5 s per
   shot versus 11 ms on MPS).
 
 **Small coherent errors on larger codes.** When coherent errors are weaker than
@@ -84,7 +84,7 @@ noise models requires no changes to the surrounding pipeline (see
 - **Pure Pauli noise at scale:** Stim samples 1.4–2.6× faster on x86 with the
   same logical error rates (see [Pauli noise against Stim](../benchmarks/stabilizer.md)).
 - **Coherent noise on a small 2D code (`d=3`):** Maestro's exact `Statevector`
-  is faster than MPS on 17 qubits (2.0 ms/shot vs. 9.6 ms/shot). Pass
+  is faster than MPS on 17 qubits (1.9 ms/shot vs. 3.8 ms/shot). Pass
   `simulation_type=maestro.SimulationType.Statevector` to `MaestroBackend`.
 - **Strong coherent noise on long-range qLDPC codes:** Non-local connectivity
   exceeds practical MPS bond dimensions, and the extended stabilizer's runtime

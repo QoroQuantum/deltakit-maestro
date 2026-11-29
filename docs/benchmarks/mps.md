@@ -32,20 +32,20 @@ noise models, 20,000 MPS shots against 2,000,000 Stim shots a point:
 
 | Noise | p | Detection rate, MPS | Stim | z | LEP, MPS | Stim | z |
 |:---|---:|---:|---:|---:|---:|---:|---:|
-| SI1000 | 0.002 | 0.0515 ± 0.0004 | 0.0516 | −0.2 | 0.0141 ± 0.0008 | 0.0134 | +0.9 |
-| SI1000 | 0.005 | 0.1195 ± 0.0006 | 0.1194 | +0.0 | 0.0693 ± 0.0018 | 0.0711 | −1.0 |
-| SI1000 | 0.01 | 0.2114 ± 0.0007 | 0.2112 | +0.2 | 0.2020 ± 0.0028 | 0.2005 | +0.5 |
-| SD6 | 0.002 | 0.0406 ± 0.0004 | 0.0404 | +0.4 | 0.0109 ± 0.0007 | 0.0104 | +0.7 |
-| SD6 | 0.005 | 0.0945 ± 0.0006 | 0.0948 | −0.5 | 0.0561 ± 0.0016 | 0.0555 | +0.3 |
-| SD6 | 0.01 | 0.1703 ± 0.0007 | 0.1706 | −0.5 | 0.1623 ± 0.0026 | 0.1628 | −0.2 |
-| Toy | 0.002 | 0.0176 ± 0.0003 | 0.0176 | −0.0 | 0.0020 ± 0.0003 | 0.0019 | +0.3 |
-| Toy | 0.005 | 0.0432 ± 0.0004 | 0.0429 | +0.7 | 0.0129 ± 0.0008 | 0.0111 | +2.2 |
-| Toy | 0.01 | 0.0820 ± 0.0006 | 0.0819 | +0.2 | 0.0386 ± 0.0014 | 0.0395 | −0.7 |
+| SI1000 | 0.002 | 0.0515 ± 0.0004 | 0.0516 | −0.2 | 0.0140 ± 0.0008 | 0.0133 | +0.7 |
+| SI1000 | 0.005 | 0.1193 ± 0.0006 | 0.1195 | −0.2 | 0.0687 ± 0.0018 | 0.0712 | −1.4 |
+| SI1000 | 0.01 | 0.2110 ± 0.0007 | 0.2112 | −0.3 | 0.2016 ± 0.0028 | 0.2006 | +0.3 |
+| SD6 | 0.002 | 0.0406 ± 0.0004 | 0.0404 | +0.4 | 0.0110 ± 0.0007 | 0.0104 | +0.8 |
+| SD6 | 0.005 | 0.0945 ± 0.0006 | 0.0948 | −0.5 | 0.0559 ± 0.0016 | 0.0555 | +0.2 |
+| SD6 | 0.01 | 0.1703 ± 0.0007 | 0.1706 | −0.5 | 0.1627 ± 0.0026 | 0.1627 | −0.0 |
+| Toy | 0.002 | 0.0176 ± 0.0003 | 0.0176 | −0.0 | 0.0019 ± 0.0003 | 0.0019 | +0.1 |
+| Toy | 0.005 | 0.0432 ± 0.0004 | 0.0429 | +0.8 | 0.0127 ± 0.0008 | 0.0111 | +2.1 |
+| Toy | 0.01 | 0.0820 ± 0.0006 | 0.0819 | +0.2 | 0.0389 ± 0.0014 | 0.0395 | −0.5 |
 
 Stim's standard errors are a tenth of the MPS's, so they're left out.
 
-MPS and Stim agree at every point. The 18 z-scores have χ² = 9.3, where
-agreement gives 18 ± 6, and the largest is 2.2. Detector by detector, the worst
+MPS and Stim agree at every point. The 18 z-scores have χ² = 9.5, where
+agreement gives 18 ± 6, and the largest is 2.1. Detector by detector, the worst
 of the 216 rates is 3.3σ from Stim's, about what 216 comparisons give by
 chance.
 
@@ -158,18 +158,18 @@ statevector where one fits, and against χ=64, double the default, everywhere:
 
 | Code | Qubits | MPS, χ=32 | Statevector | Statevector memory | Detection rate, MPS | z, χ=64 | z, statevector |
 |:---|---:|---:|---:|---:|---:|---:|---:|
-| d=3 | 5 | 0.04 ms | 0.03 ms | 512 B | 0.184 ± 0.005 | +0.1 | −0.9 |
-| d=5 | 9 | 0.28 ms | 0.08 ms | 8 KiB | 0.193 ± 0.003 | −0.7 | +1.4 |
-| d=7 | 13 | 1.08 ms | 0.21 ms | 128 KiB | 0.204 ± 0.002 | +2.0 | +2.6 |
-| d=9 | 17 | 2.92 ms | 5.12 ms | 2 MiB | 0.203 ± 0.002 | +0.8 | +1.4 |
-| d=11 | 21 | 6.04 ms | 560 ms | 32 MiB | 0.201 ± 0.001 | −1.5 | −0.4 |
-| d=13 | 25 | 10.8 ms | 12.7 s | 512 MiB | 0.205 ± 0.001 | −0.2 | −0.1 |
-| d=15 | 29 | 17.5 ms | | 8 GiB | 0.207 ± 0.001 | −0.5 | |
-| d=21 | 41 | 54.0 ms | | 32 TiB | 0.208 ± 0.001 | +1.0 | |
-| d=25 | 49 | 94.8 ms | | 8 PiB | 0.208 ± 0.001 | +0.9 | |
-| d=31 | 61 | 190 ms | | | 0.209 ± 0.001 | +0.9 | |
-| d=41 | 81 | 467 ms | | | 0.209 ± 0.001 | +0.3 | |
-| d=51 | 101 | 912 ms | | | 0.209 ± 0.001 | +0.2 | |
+| d=3 | 5 | 0.04 ms | 0.03 ms | 512 B | 0.183 ± 0.005 | −0.3 | −1.0 |
+| d=5 | 9 | 0.28 ms | 0.08 ms | 8 KiB | 0.194 ± 0.003 | −0.7 | +1.5 |
+| d=7 | 13 | 1.08 ms | 0.21 ms | 128 KiB | 0.204 ± 0.002 | +2.3 | +2.9 |
+| d=9 | 17 | 2.92 ms | 4.96 ms | 2 MiB | 0.203 ± 0.002 | +0.8 | +1.5 |
+| d=11 | 21 | 6.04 ms | 517 ms | 32 MiB | 0.202 ± 0.001 | −1.1 | −0.5 |
+| d=13 | 25 | 10.8 ms | 12.5 s | 512 MiB | 0.205 ± 0.001 | −0.2 | −0.6 |
+| d=15 | 29 | 17.5 ms | | 8 GiB | 0.206 ± 0.001 | −0.4 | |
+| d=21 | 41 | 54.1 ms | | 32 TiB | 0.209 ± 0.001 | +1.6 | |
+| d=25 | 49 | 95.1 ms | | 8 PiB | 0.209 ± 0.001 | +1.2 | |
+| d=31 | 61 | 190 ms | | | 0.209 ± 0.001 | +1.1 | |
+| d=41 | 81 | 468 ms | | | 0.209 ± 0.001 | +0.3 | |
+| d=51 | 101 | 913 ms | | | 0.210 ± 0.001 | +0.4 | |
 
 Statevector memory reports a single state (`2ⁿ` complex128 amplitudes); a
 multi-threaded sampler allocates one copy per active worker thread. Shot counts:
@@ -183,18 +183,18 @@ Time per shot over 30 threads, repetition codes with coherent noise.
 ```
 
 Up to 13 qubits the statevector is faster. Past that its cost climbs steeply,
-from 5.1 ms a shot at 17 qubits to 560 ms at 21 and 12.7 s at 25, where a shot
+from 5.0 ms a shot at 17 qubits to 517 ms at 21 and 12.5 s at 25, where a shot
 on the MPS takes 11 ms. The MPS's cost grows with the circuit instead: a shot of
 the 101-qubit code, 51 rounds, takes 0.91 s.
 
 The MPS agrees with the statevector at every size both run, and with χ=64 at
-every size. The largest z-score, +2.6 at d=7, is one high χ=32 sample: χ=64
+every size. The largest z-score, +2.9 at d=7, is one high χ=32 sample: χ=64
 and the statevector agree with each other there (z = +0.5), and the 10,000-shot
 runs [above](#coherent-noise-and-t1-decay-against-exact-statevector) find no
 offset on these codes.
 
 On a 2D layout, small as it is, the statevector wins: on the rotated d=3
-surface code (17 qubits) a coherent shot takes 2.0 ms on the statevector and
-9.6 ms on the MPS at χ=32. Pass
+surface code (17 qubits) a coherent shot takes 1.9 ms on the statevector and
+3.8 ms on the MPS at χ=32. Pass
 `MaestroBackend(simulation_type=maestro.SimulationType.Statevector)` to run it
 that way; the decoder's detector error model is the same.

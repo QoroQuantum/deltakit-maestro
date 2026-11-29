@@ -33,11 +33,11 @@ stabilizer study on a `c4-standard-32` (32 threads). Software stack:
 `pymatching` 2.4.0, and Python 3.12. Most pages ran on pre-release builds of
 Maestro 0.3.16, from commits the release contains: `655dca4` on `main`, and for
 the extended stabilizer the branch of the pull request that added its pruning.
-The coherent sweep ran on Maestro 0.3.15. The matrix product state's accuracy
-and bond dimension checks were run again on the 0.3.16 release, where one result
-changed (see [Matrix product state](benchmarks/mps.md)). Every circuit is a
-Deltakit Z-basis memory experiment compiled with Deltakit's noise models and
-converted via `as_stim_circuit()`.
+The coherent sweep ran on Maestro 0.3.15. The matrix product state page ran
+again on the 0.3.16 release: one accuracy result changed (see [Matrix product
+state](benchmarks/mps.md)), and the MPS runs the surface code faster. Every
+circuit is a Deltakit Z-basis memory experiment compiled with Deltakit's noise
+models and converted via `as_stim_circuit()`.
 
 Every comparison uses independent random samples, so two runs agree when their
 difference lies within combined sampling uncertainty. Results are reported with
