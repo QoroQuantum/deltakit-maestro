@@ -51,7 +51,7 @@ when building custom per-qubit or per-coupler noise models (see
    :func:`build_noise_model`, and :func:`pauli_twirl_circuit`.
 
 .. data:: NOISE_KEYS
-   :value: ('p_1q', 'p_2q', 'readout_error', 't1', 'coherent', 'coherent_signs')
+   :value: ('p_1q', 'p_2q', 'readout_error', 't1', 'coherent')
 
    Valid noise keyword arguments accepted by :class:`MaestroBackend` methods to
    override or extend rates extracted from a circuit.

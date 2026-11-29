@@ -57,7 +57,7 @@ non-gate noise.
 
 `MaestroBackend` supports four `noise_type` values (`'pauli'`, `'coherent'`,
 `'full'`, and `'none'`) plus optional keyword overrides (`p_1q`, `p_2q`,
-`readout_error`, `t1`, `coherent`, `coherent_signs`). Inspecting `as_sinter_task()` and
+`readout_error`, `t1`, `coherent`). Inspecting `as_sinter_task()` and
 `config_for()` reveals the exact circuit, `NoiseModel` layers, simulator, and
 decoder DEM produced for each configuration:
 

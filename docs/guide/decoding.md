@@ -20,7 +20,7 @@ unitary gate:
 | Simulated `NoiseModel` layer | Pauli twirl inserted for the DEM |
 |---|---|
 | `p_1q`, `p_2q` gate depolarizing | Exact `DEPOLARIZE1(p_1q)`, `DEPOLARIZE2(p_2q)` |
-| Coherent over-rotation (`coherent`, either `coherent_signs`) | Exact single-gate twirl `DEPOLARIZE1(coherent)` |
+| Coherent over-rotation (`coherent`) | Exact single-gate twirl `DEPOLARIZE1(coherent)` |
 | `T1` decay γ under amplitude damping (`DensityMatrix`, `MatrixProductOperator`, or QCSim / Qiskit Aer `Statevector` and `MatrixProductState`) | `PAULI_CHANNEL_1(γ/4, γ/4, (1-√(1-γ))²/4)` |
 | `T1` decay γ under probabilistic reset (`Stabilizer` and all other simulation types / engines) | `PAULI_CHANNEL_1(γ/4, γ/4, γ/4)` (dephases roughly twice as fast as amplitude damping) |
 | `readout_error` override | Composed onto each measurement's existing flip probability (`p_own + p_ro - 2·p_own·p_ro`) |

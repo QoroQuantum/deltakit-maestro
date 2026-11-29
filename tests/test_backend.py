@@ -201,8 +201,6 @@ def test_explicit_simulation_type_wins():
     [
         ("pauli", {"p2q": 0.01}, TypeError),
         ("pauli", {"coherent": 0.01}, ValueError),
-        ("pauli", {"coherent_signs": "fixed"}, ValueError),
-        ("coherent", {"coherent_signs": "up"}, ValueError),
         ("coherent", {"p_1q": 0.01}, ValueError),
         ("none", {"t1": 0.01}, ValueError),
         ("depolarizing", {}, ValueError),

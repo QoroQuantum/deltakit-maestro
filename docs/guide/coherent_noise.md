@@ -27,20 +27,11 @@ noise is kept and the coherent rotation is applied alongside it.
 - **Strength (`coherent=`):** sets the per-gate rotation infidelity `p`. When
   omitted, it defaults to the circuit's extracted two-qubit gate error rate
   `p_2q`.
-- **Rotation axis (`coherent_signs=`):**
-  - `'random'` (default) draws an independent body-diagonal axis
-    `(±1, ±1, ±1)/√3` for each qubit at the beginning of each shot and holds it
-    fixed throughout that shot—averaging over an ensemble of devices with random
-    static miscalibrations while keeping rotations coherent across rounds within
-    each shot.
-  - `'fixed'` rotates every qubit about `(+1, +1, +1)/√3` in every shot,
-    modelling a single device whose gates all overshoot in the same direction
-    (requires Maestro > 0.3.16). Both choices have the exact same Pauli twirl
-    (`DEPOLARIZE1(coherent)`).
-
-```python
-backend.simulate(noisy, shots=300, noise_type="coherent", coherent_signs="fixed")
-```
+- **Rotation axis:** each qubit rotates about a body diagonal
+  `(±1, ±1, ±1)/√3`, drawn independently at the beginning of each shot and held
+  fixed throughout that shot. A run averages over an ensemble of devices with
+  random static miscalibrations while keeping rotations coherent across rounds
+  within each shot.
 
 ## Comparing against the Pauli twirl
 

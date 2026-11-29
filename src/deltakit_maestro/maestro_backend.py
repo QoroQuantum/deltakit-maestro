@@ -84,7 +84,7 @@ _TRAJECTORY_SIMULATORS = (
 
 # Noise keywords that a noise_type never reads.
 _UNUSED_KEYS = {
-    "pauli": {"coherent", "coherent_signs"},
+    "pauli": {"coherent"},
     "coherent": {"p_1q"},
     "full": set(),
     "none": set(NOISE_KEYS),
@@ -149,8 +149,8 @@ class MaestroBackend:
             simulation type rather than redirecting Clifford circuits to Pauli frames.
 
     Noise keyword arguments (``p_1q``, ``p_2q``, ``readout_error``, ``t1``,
-    ``coherent``, ``coherent_signs``) on the sampling methods below override or
-    extend the rates extracted from the input circuit; see :func:`build_noise_model`.
+    ``coherent``) on the sampling methods below override or extend the rates
+    extracted from the input circuit; see :func:`build_noise_model`.
     """
 
     def __init__(
@@ -235,7 +235,7 @@ class MaestroBackend:
             json_metadata: Optional user metadata dictionary merged into the task
                 alongside ``'noise'``.
             **noise: Optional noise overrides (``p_1q``, ``p_2q``, ``readout_error``,
-                ``t1``, ``coherent``, ``coherent_signs``).
+                ``t1``, ``coherent``).
 
         Returns:
             A ``sinter.Task`` configured with ``decoder='maestro'`` for use with
@@ -304,7 +304,7 @@ class MaestroBackend:
                 ``sinter.Decoder`` implementing ``compile_decoder_for_dem``, or ``None``.
             seed: Optional integer random seed for reproducible sampling.
             **noise: Optional noise overrides (``p_1q``, ``p_2q``, ``readout_error``,
-                ``t1``, ``coherent``, ``coherent_signs``).
+                ``t1``, ``coherent``).
 
         Returns:
             Compiled ``maestro.sinter.MaestroCompiledSampler``.
@@ -328,7 +328,7 @@ class MaestroBackend:
             noise_type: One of ``'pauli'``, ``'coherent'``, ``'full'``, or ``'none'``.
             seed: Optional integer random seed for reproducible sampling.
             **noise: Optional noise overrides (``p_1q``, ``p_2q``, ``readout_error``,
-                ``t1``, ``coherent``, ``coherent_signs``).
+                ``t1``, ``coherent``).
 
         Returns:
             :class:`SimulationResult` containing ``measurements``,

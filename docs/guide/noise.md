@@ -43,7 +43,6 @@ layers:
 | `readout_error` | Symmetric measurement bit-flip probability | `'pauli'`, `'coherent'`, `'full'` |
 | `t1` | Per-gate `T1` relaxation probability γ | `'pauli'`, `'coherent'`, `'full'` |
 | `coherent` | Per-qubit coherent over-rotation infidelity after every gate (defaults to `p_2q`) | `'coherent'`, `'full'` |
-| `coherent_signs` | `'random'` (default, per-qubit axis drawn once per shot) or `'fixed'` (`(+1,+1,+1)/√3` on every qubit and shot; requires Maestro > 0.3.16) | `'coherent'`, `'full'` |
 
 ```python
 backend.simulate(noisy, shots=1000, noise_type="full", coherent=0.002, t1=1e-4)
@@ -53,7 +52,7 @@ Invalid arguments fail fast before any sampling begins:
 
 - Unknown keyword names raise `TypeError`.
 - Keywords unused by the chosen `noise_type` raise `ValueError` (for example,
-  `coherent` or `coherent_signs` with `noise_type='pauli'`, `p_1q` with
+  `coherent` with `noise_type='pauli'`, `p_1q` with
   `noise_type='coherent'`, or any keyword with `noise_type='none'`).
 
 `t1` applies relaxation of strength γ after every gate: `DensityMatrix` and

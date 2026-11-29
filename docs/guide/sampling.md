@@ -21,7 +21,7 @@ backend = MaestroBackend()  # Stabilizer for Pauli/T1 runs, MPS (χ=32) for cohe
 
 All three accept the same `noise_type` (`'pauli'`, `'coherent'`, `'full'`,
 `'none'`) and noise override keywords (`p_1q`, `p_2q`, `readout_error`, `t1`,
-`coherent`, `coherent_signs`). See [Simulation types](simulation_types.md) for
+`coherent`). See [Simulation types](simulation_types.md) for
 how Maestro chooses a simulator and [Noise](noise.md) for how noise channels are
 applied.
 
