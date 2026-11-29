@@ -47,23 +47,25 @@ for chi in (8, 16, 32, 64):
 ```
 
 On the rotated `d=3` surface code at `p=0.01`, the noiseless circuit is exact
-from `χ=8`, yet under coherent noise the detection-event rate drops from `0.298`
-(`χ=8`) to `0.273` (`χ=16`) before converging at `0.259`–`0.260` (`χ=32` and
-`χ=64`), compared with `0.236` for its Pauli twirl. Stopping at `χ=8` would add
+from `χ=8`, yet under coherent noise the detection-event rate drops from `0.296`
+(`χ=8`) to `0.260` (`χ=16`) and holds there at `χ=32` and `χ=64`, compared with
+`0.236` for its Pauli twirl. Stopping at `χ=8` would add
 more truncation error than the coherent effect itself:
 
 ```{figure} ../_generated/bond_dimension_check.png
-:alt: Two plots against bond dimension χ. Left, the noiseless check: 96% of shots have a detection event at χ=4 and none from χ=8. Right, the coherent detection-event rate falls from 0.31 at χ=4 to 0.26 at χ=32 and stays there at χ=64, above the Pauli twirl's 0.236.
+:alt: Two plots against bond dimension χ. Left, the noiseless check: 96% of shots have a detection event at χ=4 and none from χ=8. Right, the coherent detection-event rate falls from 0.31 at χ=4 to 0.26 at χ=16 and stays there at χ=32 and 64, above the Pauli twirl's 0.236.
 
 Noiseless check (left) and coherent convergence sweep (right) on the rotated
 `d=3` surface code (`SI1000(0.01)`, 3 rounds). From the
 [coherent noise notebook](../examples/coherent_noise_d3.ipynb).
 ```
 
-Combined noise channels can require higher bond dimensions: adding `T1`
+Run the check again when the noise or the Maestro version changes. With `T1`
 amplitude damping alongside Pauli and coherent noise (`noise_type='full'`,
-`t1=0.005` on `SI1000(0.005)`) requires **`χ=48`** on the same `d=3` code,
-producing 9% excess detection events if left at the default `χ=32`. See
+`t1=0.005` on `SI1000(0.005)`), Maestro 0.3.16 converges at the default `χ=32`
+on the same `d=3` code, as it does for coherent noise alone. A pre-release build
+of 0.3.16 needed `χ=48` for the same circuit, and at `χ=32` gave 9% too many
+detection events. See
 [Matrix product state benchmarks](../benchmarks/mps.md#bond-dimension-converging-to-the-exact-result)
 for comparisons against exact statevector runs, and
 [Bond dimension walkthrough](../examples/bond_dimension.md) for a runnable script.
@@ -73,8 +75,8 @@ for comparisons against exact statevector runs, and
 These docs benchmark MPS accuracy on two code families:
 
 - **Rotated `d=3` surface code (17 qubits):** exact noiselessly from `χ=8` (~1 ms
-  per shot), converged at `χ=32` under pure coherent noise, and at `χ=48` under
-  combined Pauli + coherent + `T1` noise.
+  per shot), and converged at `χ=32` under coherent noise, alone or with Pauli
+  noise and `T1` decay.
 - **Repetition codes (up to 101 qubits / `d=51`):** 1D chains have bounded
   entanglement, so `χ=32` agrees with `χ=64` all the way to 101 qubits (~0.91 s
   per shot across 30 threads) and matches exact statevectors up to 25 qubits (see

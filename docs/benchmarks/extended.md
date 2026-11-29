@@ -172,7 +172,8 @@ costs most. So:
 On a Google Cloud `c4-standard-32` (Intel Xeon Platinum 8581C, Emerald
 Rapids, 16 cores with 32 threads, Ubuntu 24.04) in November 2026, with 32 worker
 processes of one thread each and nothing else running: a time a shot is one
-worker's, with every other thread busy. Software: Maestro 0.3.16, Deltakit
+worker's, with every other thread busy. Software: a pre-release build of
+Maestro 0.3.16 (the branch of QoroQuantum/maestro#60, at `839dcca`), Deltakit
 0.10.2, Stim 1.16.0, PyMatching 2.4.0, ldpc 2.4.1, Python 3.12.
 
 ```bash

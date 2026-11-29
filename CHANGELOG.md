@@ -1,5 +1,25 @@
 # Changelog
 
+## [Unreleased]
+
+Documentation only: the package is the same as 0.2.0.
+
+- The matrix product state benchmarks ran again on the Maestro 0.3.16 release,
+  and one result changed. With Pauli noise, coherent noise and `T1` decay
+  together on the rotated d=3 code (SI1000(0.005), `t1=0.005`), 0.3.16 agrees
+  with the exact statevector at the default χ=32. The pre-release build they
+  were first measured on needed χ=48, and at χ=32 gave 9% too many detection
+  events. The 0.2.0 docs reported that, and the 0.2.0 entry below repeats it;
+  it doesn't hold for the release. The Bond dimension and Matrix product state
+  pages now say so. Every other result reproduced.
+- The benchmark pages name the Maestro build each ran on: a pre-release build
+  of 0.3.16 (`655dca4`) for most of them, the branch of the pull request that
+  added the extended stabilizer's pruning for that page, 0.3.15 for the coherent
+  sweep, and the 0.3.16 release for the matrix product state. These are the
+  builds the 0.2.0 entry's "with Maestro 0.3.16" refers to.
+- The coherent noise notebook ran again on Maestro 0.3.16, and the Coherent
+  noise and Bond dimension pages quote its new numbers.
+
 ## [0.2.0]
 
 - Requires `qoro-maestro>=0.3.16`, which runs the rest of Stim's one- and

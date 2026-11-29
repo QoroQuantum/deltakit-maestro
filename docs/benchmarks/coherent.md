@@ -109,8 +109,10 @@ circuits (see [Matrix product state](mps.md#coherent-noise-and-t1-decay-against-
 
 ## How these were run
 
-On a Google Cloud `n2d-highcpu-128` (AMD EPYC 7B13, 128 threads), with the
-same software as the other pages. A sampler doesn't use a machine that size by
+On a Google Cloud `n2d-highcpu-128` (AMD EPYC 7B13, 128 threads), with
+Maestro 0.3.15 and otherwise the same software as the other pages. Maestro
+0.3.16 converges in χ the same way for coherent noise alone (see [Matrix product
+state](mps.md#bond-dimension-converging-to-the-exact-result)). A sampler doesn't use a machine that size by
 itself, so `coherent.py` runs 120 single-threaded processes
 (`OMP_NUM_THREADS=1`), each sampling its own seeded chunk of shots, and merges
 their counts. Only accuracy is reported here, so the machine doesn't matter to

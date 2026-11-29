@@ -8,8 +8,8 @@ families, and accuracy comparisons against Stim and exact statevectors.
 ## Pauli noise
 
 Pauli-only circuits are sampled in batches on Pauli frames. Single-thread
-throughput via `compile_sampler(...).sample_detection_events()` (Maestro 0.3.16,
-fastest of 7 runs):
+throughput via `compile_sampler(...).sample_detection_events()` (a pre-release
+build of Maestro 0.3.16, `655dca4`; fastest of 7 runs):
 
 | Machine | `d=3` | `d=5` | `d=7` | `d=9` |
 |---|---:|---:|---:|---:|

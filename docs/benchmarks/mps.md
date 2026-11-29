@@ -64,17 +64,17 @@ sv.compile_sampler(noisy, noise_type='coherent', seed=2)
 
 | Code | Qubits | Noise | p | Detection rate, MPS | Statevector | z | LEP, MPS | Statevector | z |
 |:---|---:|:---|---:|---:|---:|---:|---:|---:|---:|
-| rotated d=3 | 17 | coherent | 0.002 | 0.0725 ± 0.0007 | 0.0736 ± 0.0007 | −1.1 | 0.0218 ± 0.0015 | 0.0255 ± 0.0016 | −1.7 |
-| rotated d=3 | 17 | coherent | 0.005 | 0.1622 ± 0.0009 | 0.1617 ± 0.0009 | +0.3 | 0.1077 ± 0.0031 | 0.1119 ± 0.0032 | −0.9 |
-| rotated d=3 | 17 | coherent | 0.01 | 0.2681 ± 0.0010 | 0.2693 ± 0.0011 | −0.8 | 0.2689 ± 0.0044 | 0.2675 ± 0.0044 | +0.2 |
-| rotated d=3 | 17 | Pauli + `T1` | 0.005 | 0.1410 ± 0.0009 | 0.1390 ± 0.0009 | +1.5 | 0.1054 ± 0.0031 | 0.1041 ± 0.0031 | +0.3 |
-| rotated d=3 | 17 | Pauli + coherent + `T1` | 0.005 | **0.2127 ± 0.0010** | 0.1944 ± 0.0010 | **+13.0** | **0.2166 ± 0.0041** | 0.1770 ± 0.0038 | **+7.1** |
+| rotated d=3 | 17 | coherent | 0.002 | 0.0728 ± 0.0007 | 0.0735 ± 0.0007 | −0.7 | 0.0227 ± 0.0015 | 0.0240 ± 0.0015 | −0.6 |
+| rotated d=3 | 17 | coherent | 0.005 | 0.1627 ± 0.0009 | 0.1613 ± 0.0009 | +1.0 | 0.1094 ± 0.0031 | 0.1129 ± 0.0032 | −0.8 |
+| rotated d=3 | 17 | coherent | 0.01 | 0.2688 ± 0.0010 | 0.2688 ± 0.0011 | −0.0 | 0.2716 ± 0.0044 | 0.2675 ± 0.0044 | +0.7 |
+| rotated d=3 | 17 | Pauli + `T1` | 0.005 | 0.1409 ± 0.0009 | 0.1390 ± 0.0009 | +1.5 | 0.1063 ± 0.0031 | 0.1035 ± 0.0030 | +0.6 |
+| rotated d=3 | 17 | Pauli + coherent + `T1` | 0.005 | 0.1951 ± 0.0010 | 0.1944 ± 0.0010 | +0.5 | 0.1735 ± 0.0038 | 0.1775 ± 0.0038 | −0.7 |
 | repetition d=5 | 9 | coherent | 0.01 | 0.1947 ± 0.0010 | 0.1948 ± 0.0010 | −0.1 | 0.0282 ± 0.0017 | 0.0299 ± 0.0017 | −0.7 |
 | repetition d=5 | 9 | Pauli + coherent + `T1` | 0.01 | 0.2101 ± 0.0011 | 0.2103 ± 0.0010 | −0.1 | 0.0401 ± 0.0020 | 0.0379 ± 0.0019 | +0.8 |
-| repetition d=9 | 17 | coherent | 0.01 | 0.2025 ± 0.0006 | 0.2029 ± 0.0006 | −0.5 | 0.0090 ± 0.0009 | 0.0102 ± 0.0010 | −0.9 |
-| repetition d=9 | 17 | Pauli + coherent + `T1` | 0.01 | 0.2211 ± 0.0006 | 0.2199 ± 0.0006 | +1.5 | 0.0186 ± 0.0014 | 0.0216 ± 0.0015 | −1.5 |
-| repetition d=11 | 21 | coherent | 0.01 | 0.2045 ± 0.0007 | 0.2039 ± 0.0007 | +0.6 | 0.0057 ± 0.0012 | 0.0075 ± 0.0014 | −1.0 |
-| repetition d=11 | 21 | Pauli + coherent + `T1` | 0.01 | 0.2240 ± 0.0008 | 0.2231 ± 0.0008 | +0.8 | 0.0152 ± 0.0019 | 0.0127 ± 0.0018 | +1.0 |
+| repetition d=9 | 17 | coherent | 0.01 | 0.2026 ± 0.0006 | 0.2029 ± 0.0006 | −0.4 | 0.0089 ± 0.0009 | 0.0100 ± 0.0010 | −0.8 |
+| repetition d=9 | 17 | Pauli + coherent + `T1` | 0.01 | 0.2210 ± 0.0006 | 0.2199 ± 0.0006 | +1.3 | 0.0182 ± 0.0013 | 0.0220 ± 0.0015 | −1.9 |
+| repetition d=11 | 21 | coherent | 0.01 | 0.2045 ± 0.0007 | 0.2043 ± 0.0007 | +0.2 | 0.0050 ± 0.0011 | 0.0075 ± 0.0014 | −1.4 |
+| repetition d=11 | 21 | Pauli + coherent + `T1` | 0.01 | 0.2240 ± 0.0008 | 0.2232 ± 0.0008 | +0.8 | 0.0155 ± 0.0020 | 0.0125 ± 0.0018 | +1.1 |
 
 Each circuit is a Deltakit SI1000(p) memory experiment (d rounds on the
 repetition codes, 3 on the surface code), with χ=32. "Coherent" is
@@ -83,25 +83,15 @@ noise; "Pauli + `T1`" is the circuit's own noise with `t1=0.005`; "Pauli +
 coherent + `T1`" is `noise_type='full'` with `t1=0.005`. Shots: 10,000 each, and
 4,000 on the 21-qubit code.
 
-Coherent noise and `T1` decay each agree with the exact result on the surface
-code, and all of it together agrees on the repetition codes. The 20 z-scores of
-those rows have χ² = 17.9, where agreement gives 20 ± 6.
-
-The exception is in bold: on the surface code, Pauli noise, coherent noise and
-`T1` together give 9% more detection events at χ=32 than the exact statevector,
-13σ off. That is truncation. Coherent noise alone needs χ=32 on this code, but
-with `T1` damping as well it needs χ=48, and from there the same run agrees
-(see [below](#bond-dimension-converging-to-the-exact-result)). It's the error
-[Bond dimension](../guide/bond_dimension.md) warns of, in the direction it
-warns of: truncation adds detection events, as coherence does, so it can pass
-for a coherent effect. Checking χ against the noise you run catches it.
+Coherent noise and `T1` decay agree with the exact result on both codes, alone
+and together. The 22 z-scores have χ² = 17.7, where agreement gives 22 ± 7, and
+the largest is 1.9.
 
 ```{figure} figures/mps_accuracy.png
-:alt: Two scatter plots of per-detector rates, MPS on the vertical axis against the reference on the horizontal. Left, Pauli noise against Stim; right, coherent noise, T1 decay and both with Pauli noise against exact statevector. The points lie on the diagonal, except the hollow ones of the surface code's combined run at χ=32, which lie above it.
+:alt: Two scatter plots of per-detector rates, MPS on the vertical axis against the reference on the horizontal. Left, Pauli noise against Stim; right, coherent noise, T1 decay and both with Pauli noise against exact statevector. The points lie on the diagonal.
 
 Per-detector firing rates for MPS vs. reference simulator. Left: Pauli runs vs.
-Stim. Right: coherent, `T1`, and combined runs vs. exact statevector (hollow
-markers show the combined `d=3` run truncated at `χ=32`).
+Stim. Right: coherent, `T1`, and combined runs vs. exact statevector.
 ```
 
 ## Bond dimension: converging to the exact result
@@ -109,25 +99,25 @@ markers show the combined `d=3` run truncated at `χ=32`).
 Too small a χ truncates the state, and shows up as extra detection events (see
 [Bond dimension](../guide/bond_dimension.md)). Against the exact statevector,
 on the rotated d=3 code, the detection-event rate at each χ, for coherent noise
-alone and for the combination that χ=32 truncates above (5,000 MPS shots a
-point, 20,000 statevector):
+alone and with `T1` damping and the circuit's Pauli noise added (5,000 MPS shots
+a point, 20,000 statevector):
 
 | χ | Coherent, p=0.01 | z | Pauli + coherent + `T1`, p=0.005 | z |
 |---:|---:|---:|---:|---:|
-| 4 | 0.3196 ± 0.0015 | +31.1 | | |
-| 8 | 0.3043 ± 0.0015 | +22.0 | | |
-| 12 | 0.3031 ± 0.0014 | +21.4 | | |
-| 16 | 0.2692 ± 0.0015 | +0.5 | 0.2348 ± 0.0014 | +25.0 |
-| 24 | 0.2777 ± 0.0015 | +5.7 | | |
-| 32 | 0.2695 ± 0.0015 | +0.6 | 0.2141 ± 0.0014 | +11.1 |
-| 48 | 0.2692 ± 0.0015 | +0.5 | 0.1944 ± 0.0014 | −1.2 |
-| 64 | 0.2695 ± 0.0015 | +0.7 | 0.1951 ± 0.0014 | −0.8 |
-| 96 | | | 0.1928 ± 0.0014 | −2.3 |
-| 128 | | | 0.1982 ± 0.0014 | +1.2 |
-| **statevector** | **0.2684 ± 0.0007** | | **0.1964 ± 0.0007** | |
+| 4 | 0.3196 ± 0.0015 | +31.5 | | |
+| 8 | 0.3044 ± 0.0015 | +22.0 | | |
+| 12 | 0.3026 ± 0.0014 | +21.1 | | |
+| 16 | 0.2692 ± 0.0015 | +0.6 | 0.2349 ± 0.0014 | +25.1 |
+| 24 | 0.2776 ± 0.0015 | +5.7 | | |
+| 32 | 0.2693 ± 0.0015 | +0.6 | 0.1968 ± 0.0014 | +0.3 |
+| 48 | 0.2690 ± 0.0015 | +0.5 | 0.1942 ± 0.0014 | −1.4 |
+| 64 | 0.2691 ± 0.0015 | +0.5 | 0.1949 ± 0.0014 | −0.9 |
+| 96 | | | 0.1926 ± 0.0014 | −2.4 |
+| 128 | | | 0.1982 ± 0.0014 | +1.1 |
+| **statevector** | **0.2682 ± 0.0007** | | **0.1964 ± 0.0007** | |
 
 ```{figure} figures/mps_chi.png
-:alt: Two plots of detection-event rate against bond dimension χ, with the exact statevector value as a band. Left, coherent noise: the MPS falls from 0.32 at χ=4, touches the band at χ=16, rises off it at χ=24, and is inside it from χ=32 on. Right, Pauli plus coherent noise plus T1: the MPS falls from 0.235 at χ=16, is still above the band at χ=32, and is inside it from χ=48 to 128.
+:alt: Two plots of detection-event rate against bond dimension χ, with the exact statevector value as a band. Left, coherent noise: the MPS falls from 0.32 at χ=4, touches the band at χ=16, rises off it at χ=24, and is inside it from χ=32 on. Right, Pauli plus coherent noise plus T1: the MPS falls from 0.235 at χ=16 to the band at χ=32, and from there to χ=128 every point reaches the band within its error bars.
 
 MPS against bond dimension χ, with the exact statevector value (±2σ) as the
 band.
@@ -138,15 +128,22 @@ checks](../guide/bond_dimension.md#checking-χ) found without an exact
 reference. Below it, truncation adds up to 19% more detection events, and not
 steadily: χ=16 happens to agree here while χ=24 is 6σ off. Maestro routes gates
 along the chain differently below χ=32, where its routing optimisations are off
-by default, so convergence below the default isn't monotonic. Adding `T1`
-damping and the circuit's Pauli noise moves the convergence to χ=48: at χ=32 the
-run still has 9% too many. Past convergence, the MPS agrees with the exact
-result at every χ, so a larger χ costs time but not accuracy. A longer run at
+by default, so convergence below the default isn't monotonic. With `T1` damping
+and the circuit's Pauli noise added, the run converges at χ=32 as well. Past
+convergence, the MPS agrees with the exact result at every χ, the furthest point
+2.4σ off (χ=96), so a larger χ costs time but not accuracy. A longer run at
 χ=64, 40,000 shots each, gives 0.1951 ± 0.0005 against the statevector's
-0.1946 ± 0.0005 (z = +0.8).
+0.1945 ± 0.0005 (z = +0.9).
+
+The pre-release build of Maestro 0.3.16 that these checks first ran on
+(`655dca4`) needed χ=48 for the combined noise: at χ=32 it gave 9% more
+detection events than the exact statevector, 11σ off. Truncation adds detection
+events, as coherence does, so an error like that can pass for a coherent effect.
+Check χ again when the noise or the Maestro version changes (see [Bond
+dimension](../guide/bond_dimension.md)).
 
 The logical error probability is a blunter test. At χ=8 the coherent LEP,
-0.274 ± 0.006, is within 0.4σ of the exact 0.272, while the detection-event
+0.276 ± 0.006, is within 0.9σ of the exact 0.270, while the detection-event
 rate is 22σ off. A χ check by LEP alone would pass a truncated run; check the
 detection events.
 

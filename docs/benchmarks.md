@@ -29,8 +29,13 @@ Cloud `c2-standard-30` virtual machine (Intel Xeon Cascade Lake, 3.1 GHz, 15
 cores / 30 threads, 120 GB RAM, Debian 12) in November 2026; the 600,000-shot
 coherent sweep ran on an `n2d-highcpu-128` (128 threads) and the extended
 stabilizer study on a `c4-standard-32` (32 threads). Software stack:
-`deltakit-maestro` 0.1.2, `qoro-maestro` 0.3.16, `deltakit` 0.10.2, `stim`
-1.16.0, `sinter` 1.16.0, `pymatching` 2.4.0, and Python 3.12. Every circuit is a
+`deltakit-maestro` 0.1.2, `deltakit` 0.10.2, `stim` 1.16.0, `sinter` 1.16.0,
+`pymatching` 2.4.0, and Python 3.12. Most pages ran on pre-release builds of
+Maestro 0.3.16, from commits the release contains: `655dca4` on `main`, and for
+the extended stabilizer the branch of the pull request that added its pruning.
+The coherent sweep ran on Maestro 0.3.15. The matrix product state's accuracy
+and bond dimension checks were run again on the 0.3.16 release, where one result
+changed (see [Matrix product state](benchmarks/mps.md)). Every circuit is a
 Deltakit Z-basis memory experiment compiled with Deltakit's noise models and
 converted via `as_stim_circuit()`.
 

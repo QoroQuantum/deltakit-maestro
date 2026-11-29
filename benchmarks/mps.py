@@ -17,10 +17,11 @@ Five parts, each checked against a reference that has no truncation:
 ``chi``
     The detection-event rate and LEP against χ, with the exact ``Statevector``
     value as the reference: coherent noise alone, and with ``T1`` decay and the
-    circuit's Pauli noise, which needs a larger χ.
+    circuit's Pauli noise.
 ``confirm``
-    The run that needs more than χ=32, at χ=64 with 40,000 shots each, against
-    ``Statevector``: a sharper test of the converged result.
+    Coherent noise with ``T1`` decay and the circuit's Pauli noise at χ=64, with
+    40,000 shots each, against ``Statevector``: a sharper test of the converged
+    result.
 ``scaling``
     Time a shot against code size for MPS and ``Statevector`` on repetition
     codes with coherent noise, past the size a statevector can hold.

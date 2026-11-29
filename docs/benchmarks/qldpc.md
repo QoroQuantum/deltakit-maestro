@@ -134,7 +134,8 @@ same time in each arm.
 ## How it was run
 
 On the Google Cloud `c2-standard-30` of the other pages, in November 2026, with
-nothing else running; Maestro 0.3.16, Deltakit 0.10.2, Stim 1.16.0, Sinter
+nothing else running; a pre-release build of Maestro 0.3.16 (`655dca4`),
+Deltakit 0.10.2, Stim 1.16.0, Sinter
 1.16.0, `ldpc` 2.4.1, Python 3.12. The detection rates ran on one thread, the
 decoder check and the logical error rates on 30 worker processes of one thread
 each, so a decoding time is one worker's with every other thread busy.

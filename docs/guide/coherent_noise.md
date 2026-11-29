@@ -47,14 +47,14 @@ twirl = backend.simulate(backend.twirled_circuit(noisy, noise_type="coherent"), 
 Because the twirled circuit contains only Pauli channels, it runs on fast Pauli
 frames and can easily take 100,000+ shots for a low-variance baseline.
 
-On the `d=3` rotated surface code, coherent over-rotations fire **12–19% more
+On the `d=3` rotated surface code, coherent over-rotations fire **12–20% more
 detection events** than their Pauli twirl in quick laptop sweeps—and in
 600,000-shot [Benchmarks](../benchmarks/coherent.md) from `p=0.01` down to
 `p=0.002`, **13–21% more detection events** and **17–40% more logical errors**
 (with the gap growing on repetition codes up to 45% at `d=15`):
 
 ```{figure} ../_generated/coherent_vs_twirl.png
-:alt: Two plots against noise strength p from 0.003 to 0.01. Left, logical error probability on log axes: coherent noise is highest at every p, then its Pauli twirl, then SI1000. Right, coherent over twirl: the logical error ratio is 1.67 at p = 0.003 and 1.23 at p = 0.01, with wide error bars, and the detection-event ratio stays between 1.12 and 1.19.
+:alt: Two plots against noise strength p from 0.003 to 0.01. Left, logical error probability on log axes: coherent noise is highest at every p, then its Pauli twirl, then SI1000. Right, coherent over twirl: the logical error ratio is 1.60 at p = 0.003 and 1.31 at p = 0.01, with wide error bars, and the detection-event ratio stays between 1.12 and 1.20.
 
 Rotated `d=3` surface code, 3 rounds: coherent noise (MPS, `χ=32`, 800 shots per
 point) against its Pauli twirl and `SI1000` (Stabilizer, 200,000 shots each), all
