@@ -115,7 +115,7 @@ paper.
 - The `[[48,12,4]]` N2E3N2 code on 96 qubits, compiled to iSWAP with Deltakit's SI1000 noise
 - `T1` decay shot by shot against its Pauli twirl, decoded alike with BP-OSD
 
-~75 s · `examples/example_directional_code.py` · needs a Maestro that runs `ISWAP`
+~75 s · `examples/example_directional_code.py`
 :::
 
 ::::

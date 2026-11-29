@@ -12,6 +12,13 @@ unchanged:
 - `UnrotatedToricCode`
 - `BivariateBicycleCode` (qLDPC)
 
+Besides the gates Deltakit's circuits use, Maestro runs the rest of Stim's one-
+and two-qubit Clifford gates: the iSWAP family (`ISWAP`, `ISWAP_DAG`, `CXSWAP`,
+`CZSWAP`, `SWAPCX`), `SQRT_XX`, `SQRT_YY`, `SQRT_ZZ` and their inverses, `XCX`
+through `YCZ`, `II`, and the `C_XYZ` and `H_XY` families. Each gets its
+`NoiseModel` noise once, after the whole gate, as a native gate does. `II` is an
+idle, like `I`, and the Pauli twirl adds no gate noise after either.
+
 See [Every Deltakit code family](../examples/deltakit_codes.md) for a runnable
 benchmark across all of them.
 
@@ -29,14 +36,6 @@ constructs an iSWAP circuit directly in Stim and uses Deltakit offline to attach
   `HERALDED_PAULI_CHANNEL_1`), classically controlled gate targets (`rec[-k]`),
   and inverted measurement targets (`M !0`) are rejected by
   `maestro.sinter.translate_stim_to_maestro`.
-- **Extended Stim Clifford gates on older Maestro releases:** Stim's iSWAP-family
-  gates (`ISWAP`, `ISWAP_DAG`, `CXSWAP`, `CZSWAP`, `SWAPCX`), additional
-  two-qubit Cliffords (`SQRT_XX`, `SQRT_YY`, `SQRT_ZZ` and their inverses, `XCX`
-  through `YCZ`, `II`), and the single-qubit `C_XYZ` and `H_XY` families require
-  a Maestro build whose Stim translator supports them (releases up to `0.3.15`
-  do not). On a supporting Maestro build, each gate receives its `NoiseModel`
-  channel once after the whole gate, just like a native gate; `II` is treated as
-  an idle (like `I`), and the Pauli twirl adds no gate noise after either.
 - **Seeded `sinter.collect`:** use `compile_sampler(..., seed=...)` or
   `simulate(..., seed=...)` when you need exact shot-by-shot reproducibility
   (see [Seeds](sampling.md#seeds)).
@@ -69,7 +68,7 @@ constructs an iSWAP circuit directly in Stim and uses Deltakit offline to attach
   3.10–3.15 across current releases) on macOS and Linux. CI tests Python 3.10
   through 3.14.
 - **Core dependencies:** `numpy>=2.0`, `deltakit>=0.8.0`,
-  `qoro-maestro[sinter]>=0.3.15,<0.4.0`, `stim>=1.14`, and `sinter>=1.16`.
+  `qoro-maestro[sinter]>=0.3.16,<0.4.0`, `stim>=1.14`, and `sinter>=1.16`.
   (`stim` and `sinter` are declared directly because Deltakit 0.9+ ships its own
   `deltakit-stim` fork rather than upstream `stim`.)
 - **Optional `examples` extra:** installs `pymatching` and `ldpc` (for BP-OSD /

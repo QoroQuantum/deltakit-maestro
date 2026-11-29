@@ -45,12 +45,8 @@ def test_directional_code_example(capsys):
     assert "ISWAP×1344" in out
     pauli = out.split("3. Pauli noise")[1].split("4. T1 decay")[0]
     t1 = out.split("4. T1 decay")[1]
-    if load_example("example_directional_code").maestro_runs_iswap():
-        assert "2,000 shots each" in pauli and "ratio" in pauli
-        assert "T1 decay, shot by shot" in t1 and "BP-OSD on 50 shots each" in t1
-    else:
-        for section in (pauli, t1):
-            assert "skipped: this Maestro's Stim translation has no ISWAP" in section
+    assert "2,000 shots each" in pauli and "ratio" in pauli
+    assert "T1 decay, shot by shot" in t1 and "BP-OSD on 50 shots each" in t1
 
 
 def test_noise_modes_example(capsys):

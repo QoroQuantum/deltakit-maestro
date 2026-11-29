@@ -34,8 +34,8 @@ model, as ``benchmarks/coherent.py`` does.
     OMP_NUM_THREADS=1 WORKERS=32 python benchmarks/extended.py          # every part
     OMP_NUM_THREADS=1 WORKERS=32 python benchmarks/extended.py surface  # one
 
-Needs a Maestro with the extended-stabilizer pruning settings (after 0.3.16,
-QoroQuantum/maestro#60). Writes benchmarks/results/extended_<part>.json.
+Needs Maestro 0.3.16 or later, which has the extended stabilizer's pruning
+settings (QoroQuantum/maestro#60). Writes benchmarks/results/extended_<part>.json.
 """
 
 from coherent import merged, ratios

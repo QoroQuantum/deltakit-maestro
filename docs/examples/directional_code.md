@@ -14,13 +14,6 @@ code class is involved: the circuit is built in Stim, Deltakit adds its SI1000
 noise, and `MaestroBackend` runs it. It then runs `T1` decay, which Stim can
 only run as its Pauli twirl, on Maestro's stabilizer.
 
-:::{important}
-Steps 3 and 4 need a Maestro whose Stim translation runs `ISWAP`, which no
-release up to 0.3.15 does. Steps 1 and 2 need only Deltakit and Stim. If the
-output below shows steps 3 and 4 skipped, these docs were built on a Maestro
-without it.
-:::
-
 :::{admonition} At a glance
 :class: note
 
@@ -28,7 +21,7 @@ without it.
 - **Guide:** [`T1` decay on qLDPC codes](../benchmarks/qldpc.md), the same comparison on bivariate bicycle codes
 - **Key APIs:** `simulate()`, `compile_sampler(..., t1=)`, `twirled_circuit()`, Deltakit's `QPU.add_noise_to_circuit`
 - **Decoder used:** `ldpc.BpOsdDecoder`
-- **Run locally:** `python examples/example_directional_code.py` (~75 s on a Maestro that runs `ISWAP`)
+- **Run locally:** `python examples/example_directional_code.py` (~75 s)
 :::
 
 ## Step 1: Building the code from its syndrome extraction circuit
@@ -85,7 +78,7 @@ circuit uses.
 ```{literalinclude} ../../examples/example_directional_code.py
 :language: python
 :start-at: def to_iswap(
-:end-before: def maestro_runs_iswap(
+:end-before: =============================================================================
 ```
 
 Two things about Deltakit 0.10.2 shaped this step:
@@ -170,9 +163,8 @@ here, not with the paper.
 - A circuit built straight from a paper's construction, with no Deltakit code
   class, runs through `MaestroBackend` like Deltakit's own circuits, with
   Deltakit's noise models.
-- On a Maestro that runs `ISWAP`, each iSWAP-family gate gets its `NoiseModel`
-  noise once, after the whole gate, as a native gate would (see
-  [Supported circuits](../guide/supported.md)).
+- Each iSWAP-family gate gets its `NoiseModel` noise once, after the whole
+  gate, as a native gate would (see [Supported circuits](../guide/supported.md)).
 - `T1` decay on a 96-qubit qLDPC code runs on Maestro's stabilizer shot by
   shot, and its twirl, decoded alike, shows what the Pauli approximation changes.
 - **Next:** [Coherent noise on a repetition code](coherent_noise.md) moves from

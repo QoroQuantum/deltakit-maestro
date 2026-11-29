@@ -28,9 +28,6 @@ Maestro:
        stabilizer, against its Pauli twirl. Both are decoded with BP-OSD from
        ``ldpc`` against the twirl's detector error model.
 
-Steps 3 and 4 need a Maestro whose Stim translation runs ISWAP, which no
-release up to 0.3.15 does. On such a Maestro they say so and are skipped.
-
 Deltakit enters only for the noise: its ``QPU.compile_circuit`` to an ISWAP gate
 set (Deltakit 0.10.2) gave this circuit non-deterministic detectors, so the
 gates are rewritten in Stim, with identities checked against Stim's tableaux.
@@ -57,7 +54,6 @@ import numpy as np
 import scipy.sparse
 import stim
 from ldpc import BpOsdDecoder
-from maestro.sinter import translate_stim_to_maestro
 
 from deltakit_maestro import MaestroBackend, to_stim
 
@@ -270,14 +266,6 @@ def with_si1000(circuit: stim.Circuit, p: float) -> stim.Circuit:
     return to_stim(qpu.add_noise_to_circuit(deltakit_circuit))
 
 
-def maestro_runs_iswap() -> bool:
-    try:
-        translate_stim_to_maestro(stim.Circuit("ISWAP 0 1"))
-    except ValueError:
-        return False
-    return True
-
-
 # =============================================================================
 # DECODING
 # =============================================================================
@@ -361,64 +349,51 @@ def main():
     print("  noise:      " + "  ".join(f"{n}×{counts[n]}" for n in noise) + ", and M(p) flips")
     first_round = [i for i, c in noisy.get_detector_coordinates().items() if c[2] == 0]
 
-    runs_iswap = maestro_runs_iswap()
-    skipped = "  skipped: this Maestro's Stim translation has no ISWAP"
-
     print("\n3. Pauli noise: Maestro's Pauli frames against Stim")
     backend = MaestroBackend()
-    if runs_iswap:
-        maestro_dets = backend.simulate(noisy, shots=SHOTS_PAULI, seed=SEED).detection_events
-        stim_dets, _ = noisy.compile_detector_sampler(seed=SEED + 1).sample(
-            SHOTS_PAULI, separate_observables=True
-        )
-        m, s = rate(maestro_dets.mean(1)), rate(stim_dets.mean(1))
-        print(f"  detection rate, {SHOTS_PAULI:,} shots each:")
-        print(f"    Maestro {m[0]:.5f} ± {m[1]:.5f}")
-        print(
-            f"    Stim    {s[0]:.5f} ± {s[1]:.5f}   ratio {m[0] / s[0]:.4f}, z {z_score(m, s):+.2f}"
-        )
-    else:
-        print(skipped)
+    maestro_dets = backend.simulate(noisy, shots=SHOTS_PAULI, seed=SEED).detection_events
+    stim_dets, _ = noisy.compile_detector_sampler(seed=SEED + 1).sample(
+        SHOTS_PAULI, separate_observables=True
+    )
+    m, s = rate(maestro_dets.mean(1)), rate(stim_dets.mean(1))
+    print(f"  detection rate, {SHOTS_PAULI:,} shots each:")
+    print(f"    Maestro {m[0]:.5f} ± {m[1]:.5f}")
+    print(f"    Stim    {s[0]:.5f} ± {s[1]:.5f}   ratio {m[0] / s[0]:.4f}, z {z_score(m, s):+.2f}")
 
     print(f"\n4. T1 decay (gamma={T1}) against its Pauli twirl, decoded alike with BP-OSD")
-    if runs_iswap:
-        decay = backend.compile_sampler(noisy, decoder=None, seed=SEED, t1=T1)
-        twirl = backend.compile_sampler(
-            backend.twirled_circuit(noisy, t1=T1), decoder=None, seed=SEED
-        )
-        assert twirl.task.detector_error_model == decay.task.detector_error_model
-        decoder = BpOsd(decay.task.detector_error_model)
-        print("  detection rate:")
-        print(f"    {'':<27} {'shots':>8}   {'first round':>15}   {'all rounds':>15}")
-        runs = {}
-        for label, sampler, shots in (
-            ("T1 decay, shot by shot", decay, SHOTS_DECAY),
-            ("Pauli twirl, Pauli frames", twirl, SHOTS_TWIRL),
-        ):
-            dets, obs = sampler.sample_detection_events(shots)
-            first, every = rate(dets[:, first_round].mean(1)), rate(dets.mean(1))
-            runs[label] = (dets, obs, first, every)
-            print(
-                f"    {label:<27} {shots:>8,}   {first[0]:.4f} ± {first[1]:.4f}   "
-                f"{every[0]:.4f} ± {every[1]:.4f}"
-            )
-        (d_dets, d_obs, d_first, d_all), (t_dets, t_obs, t_first, t_all) = runs.values()
+    decay = backend.compile_sampler(noisy, decoder=None, seed=SEED, t1=T1)
+    twirl = backend.compile_sampler(backend.twirled_circuit(noisy, t1=T1), decoder=None, seed=SEED)
+    assert twirl.task.detector_error_model == decay.task.detector_error_model
+    decoder = BpOsd(decay.task.detector_error_model)
+    print("  detection rate:")
+    print(f"    {'':<27} {'shots':>8}   {'first round':>15}   {'all rounds':>15}")
+    runs = {}
+    for label, sampler, shots in (
+        ("T1 decay, shot by shot", decay, SHOTS_DECAY),
+        ("Pauli twirl, Pauli frames", twirl, SHOTS_TWIRL),
+    ):
+        dets, obs = sampler.sample_detection_events(shots)
+        first, every = rate(dets[:, first_round].mean(1)), rate(dets.mean(1))
+        runs[label] = (dets, obs, first, every)
         print(
-            f"    {'twirl / decay':<27} {'':>8}   {t_first[0] / d_first[0]:.3f} (z {z_score(t_first, d_first):+.1f})"
-            f"    {t_all[0] / d_all[0]:.3f} (z {z_score(t_all, d_all):+.1f})"
+            f"    {label:<27} {shots:>8,}   {first[0]:.4f} ± {first[1]:.4f}   "
+            f"{every[0]:.4f} ± {every[1]:.4f}"
         )
-        # Shots come back in random order, so the first SHOTS_DECODED are a fair sample.
-        n_dec = SHOTS_DECODED
-        d_ler = rate(decoder.fails(d_dets[:n_dec], d_obs[:n_dec]).astype(float))
-        t_ler = rate(decoder.fails(t_dets[:n_dec], t_obs[:n_dec]).astype(float))
-        print(f"  logical error, any of the {k} observables, BP-OSD on {n_dec:,} shots each:")
-        print(f"    {'T1 decay':<27} {d_ler[0]:.4f} ± {d_ler[1]:.4f}")
-        print(
-            f"    {'Pauli twirl':<27} {t_ler[0]:.4f} ± {t_ler[1]:.4f}   "
-            f"twirl / decay {t_ler[0] / d_ler[0]:.3f} (z {z_score(t_ler, d_ler):+.1f})"
-        )
-    else:
-        print(skipped)
+    (d_dets, d_obs, d_first, d_all), (t_dets, t_obs, t_first, t_all) = runs.values()
+    print(
+        f"    {'twirl / decay':<27} {'':>8}   {t_first[0] / d_first[0]:.3f} (z {z_score(t_first, d_first):+.1f})"
+        f"    {t_all[0] / d_all[0]:.3f} (z {z_score(t_all, d_all):+.1f})"
+    )
+    # Shots come back in random order, so the first SHOTS_DECODED are a fair sample.
+    n_dec = SHOTS_DECODED
+    d_ler = rate(decoder.fails(d_dets[:n_dec], d_obs[:n_dec]).astype(float))
+    t_ler = rate(decoder.fails(t_dets[:n_dec], t_obs[:n_dec]).astype(float))
+    print(f"  logical error, any of the {k} observables, BP-OSD on {n_dec:,} shots each:")
+    print(f"    {'T1 decay':<27} {d_ler[0]:.4f} ± {d_ler[1]:.4f}")
+    print(
+        f"    {'Pauli twirl':<27} {t_ler[0]:.4f} ± {t_ler[1]:.4f}   "
+        f"twirl / decay {t_ler[0] / d_ler[0]:.3f} (z {z_score(t_ler, d_ler):+.1f})"
+    )
 
     print(f"\n{'=' * 86}")
 

@@ -1,22 +1,23 @@
 # Changelog
 
-## [Unreleased]
+## [0.2.0]
 
+- Requires `qoro-maestro>=0.3.16`, which runs the rest of Stim's one- and
+  two-qubit Clifford gates (the iSWAP family among them) and has the extended
+  stabilizer's pruning settings.
 - A new example, `examples/example_directional_code.py`, with its page "A
   directional code with iSWAP gates". It builds the rotated N2E3N2 directional
   code `[[48,12,4]]` of Gehér, Byfield and Ruban (Nat. Commun. 2026) on 96 qubits
   from the paper's construction, with no Deltakit code class. It compiles the
   CXSWAP and CZSWAP gates to iSWAP in Stim and has Deltakit add SI1000 noise. It
   then runs the circuit on Pauli frames against Stim, and with `T1` decay shot by
-  shot against its Pauli twirl, decoded alike with BP-OSD. The Maestro steps need
-  a Maestro whose Stim translation runs `ISWAP`, which no release up to 0.3.15
-  does; on such a Maestro the example says so and skips them.
+  shot against its Pauli twirl, decoded alike with BP-OSD.
 - Stim's `II` is an idle, like `I`: the decoder's twirl adds no noise after it,
   `strip_gate_noise` doesn't count noise after it as gate noise, and the
-  `NoiseModel`'s two-qubit depolarizing isn't set for its pairs. A Maestro that
-  runs Stim's iSWAP-family gates runs `II` as an idle.
-- The Supported circuits page lists the Stim gates that need a newer Maestro,
-  and gains a gotcha: Deltakit's `Circuit.from_stim_circuit` needs a
+  `NoiseModel`'s two-qubit depolarizing isn't set for its pairs. Maestro runs
+  `II` as an idle from 0.3.16.
+- The Supported circuits page lists the Stim gates Maestro 0.3.16 adds, and
+  gains a gotcha: Deltakit's `Circuit.from_stim_circuit` needs a
   `deltakit_stim.Circuit`, and given a `stim.Circuit` returns an empty circuit.
 - A "When to use Maestro" page opens the guide, and the README gains a short
   "When to use it" section: deltakit-maestro is for noise that isn't a Pauli
