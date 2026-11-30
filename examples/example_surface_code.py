@@ -166,13 +166,13 @@ def phase_2_sinter_sweep(backend: MaestroBackend, circuits: dict[float, Any]):
     )
     total_elapsed = time.time() - start_time
 
-    print(f"  {'p':>6} │ {'shots':>6} │ {'errors':>6} │ {'LER':>15}")
+    print(f"  {'p':>6} │ {'shots':>6} │ {'errors':>6} │ {'LEP':>15}")
     print(f"  {'─' * 42}")
     for stat in sorted(collected_stats, key=lambda s: s.json_metadata["p"]):
-        ler = stat.errors / stat.shots
-        err = np.sqrt(ler * (1 - ler) / stat.shots)
+        lep = stat.errors / stat.shots
+        err = np.sqrt(lep * (1 - lep) / stat.shots)
         print(
-            f"  {stat.json_metadata['p']:>6.3f} │ {stat.shots:>6} │ {stat.errors:>6} │ {ler:.4f} ± {err:.4f}"
+            f"  {stat.json_metadata['p']:>6.3f} │ {stat.shots:>6} │ {stat.errors:>6} │ {lep:.4f} ± {err:.4f}"
         )
     print(f"  ({total_elapsed:.1f}s on 4 workers)")
 

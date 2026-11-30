@@ -180,8 +180,7 @@ def part_exact():
 # chi: convergence in the bond dimension, against Statevector
 # -----------------------------------------------------------------------------
 
-# Coherent noise alone, and with T1 decay and the circuit's Pauli noise, which
-# needs a larger χ: at χ=32 that run has too many detection events.
+# Coherent noise alone, and with T1 decay and the circuit's Pauli noise.
 CHI_CASES = [
     {
         "name": "coherent",

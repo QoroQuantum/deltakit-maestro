@@ -44,10 +44,12 @@ noise models, 20,000 MPS shots against 2,000,000 Stim shots a point:
 
 Stim's standard errors are a tenth of the MPS's, so they're left out.
 
-MPS and Stim agree at every point. The 18 z-scores have χ² = 9.5, where
-agreement gives 18 ± 6, and the largest is 2.1. Detector by detector, the worst
-of the 216 rates is 3.3σ from Stim's, about what 216 comparisons give by
-chance.
+MPS and Stim agree at every point. Across the 9 independent runs, the
+detection-rate `z`-scores have `χ² = 1.5` and the LEP `z`-scores have
+`χ² = 8.0` (each expected `9 ± 4.2`; reporting them separately avoids double-counting
+shared-shot correlation between detection rate and LEP), with a largest `|z|` of
+2.1. Detector by detector, the worst of the 216 rates is 3.3σ from Stim's, about
+what 216 comparisons give by chance.
 
 ## Coherent noise and `T1` decay: against exact statevector
 
@@ -84,8 +86,9 @@ coherent + `T1`" is `noise_type='full'` with `t1=0.005`. Shots: 10,000 each, and
 4,000 on the 21-qubit code.
 
 Coherent noise and `T1` decay agree with the exact result on both codes, alone
-and together. The 22 z-scores have χ² = 17.7, where agreement gives 22 ± 7, and
-the largest is 1.9.
+and together. Across the 11 independent runs, the detection-rate `z`-scores have
+`χ² = 6.5` and the LEP `z`-scores have `χ² = 11.2` (each expected `11 ± 4.7`),
+and the largest `|z|` is 1.9.
 
 ```{figure} figures/mps_accuracy.png
 :alt: Two scatter plots of per-detector rates, MPS on the vertical axis against the reference on the horizontal. Left, Pauli noise against Stim; right, coherent noise, T1 decay and both with Pauli noise against exact statevector. The points lie on the diagonal.

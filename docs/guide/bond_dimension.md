@@ -60,12 +60,10 @@ Noiseless check (left) and coherent convergence sweep (right) on the rotated
 [coherent noise notebook](../examples/coherent_noise_d3.ipynb).
 ```
 
-Run the check again when the noise or the Maestro version changes. With `T1`
-amplitude damping alongside Pauli and coherent noise (`noise_type='full'`,
+Run the check again whenever the noise model or Maestro version changes. With
+`T1` amplitude damping alongside Pauli and coherent noise (`noise_type='full'`,
 `t1=0.005` on `SI1000(0.005)`), Maestro 0.3.16 converges at the default `χ=32`
-on the same `d=3` code, as it does for coherent noise alone. A pre-release build
-of 0.3.16 needed `χ=48` for the same circuit, and at `χ=32` gave 9% too many
-detection events. See
+on the same `d=3` code, just as it does for coherent noise alone. See
 [Matrix product state benchmarks](../benchmarks/mps.md#bond-dimension-converging-to-the-exact-result)
 for comparisons against exact statevector runs, and
 [Bond dimension walkthrough](../examples/bond_dimension.md) for a runnable script.
@@ -81,3 +79,11 @@ These docs benchmark MPS accuracy on two code families:
   entanglement, so `χ=32` agrees with `χ=64` all the way to 101 qubits (~0.91 s
   per shot across 30 threads) and matches exact statevectors up to 25 qubits (see
   [Benchmarks](../benchmarks/mps.md#beyond-a-statevector)).
+
+On 2D surface codes larger than `d=3` and on non-local qLDPC codes, the
+entanglement across a 1D MPS bipartition grows exponentially with the code's
+cut width, quickly exceeding practical bond dimensions. For small coherent
+errors on larger 2D surface codes (`d=5`, `d=7`) or qLDPC codes, use Maestro's
+pruned `ExtendedStabilizer` instead (see
+[Simulation types](simulation_types.md#small-coherent-errors-on-larger-codes)
+and [Extended stabilizer](../benchmarks/extended.md)).

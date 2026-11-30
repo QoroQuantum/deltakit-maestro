@@ -61,8 +61,8 @@ For example:
 - **Noiseless MPS truncation checks** use `simulation_type=MatrixProductState`
   with `noise_type='none'` (see [Bond dimension](bond_dimension.md#checking-χ)).
 - **Small 2D coherent circuits** (`d=3` rotated surface code, 17 qubits) run
-  nearly 5× faster on `simulation_type=maestro.SimulationType.Statevector` than
-  on MPS at `χ=32`.
+  about 2× faster on `simulation_type=maestro.SimulationType.Statevector` than
+  on MPS at `χ=32` (1.9 ms vs. 3.8 ms per shot on Maestro 0.3.16).
 
 The simulation type also determines how `T1` relaxation is modelled physically:
 `DensityMatrix` and `MatrixProductOperator` apply exact amplitude damping,
@@ -94,9 +94,10 @@ Because pruning discards small-amplitude error branches, a tolerance that is too
 loose undercounts coherent errors and biases results toward the Pauli twirl.
 Always check convergence at a tighter tolerance—larger codes accumulate more
 simultaneous rotations per round and require tighter thresholds (see
-[Extended stabilizer](../benchmarks/extended.md)). Without a tolerance,
-`ExtendedStabilizer` is exact, but its component count grows exponentially like a
-statevector.
+[Extended stabilizer](../benchmarks/extended.md) and the runnable
+[Extended stabilizer walkthrough](../examples/extended_stabilizer.md)). Without a
+tolerance, `ExtendedStabilizer` is exact, but its component count grows
+exponentially like a statevector.
 
 ## The type is pinned
 
@@ -122,7 +123,11 @@ Note that `SimulationType.Stabilizer` still uses fast Pauli frames when
 fields as keyword arguments, including:
 
 - `simulator_type=maestro.SimulatorType.Gpu` to run on a GPU
-  ([GPU setup guide](https://qoroquantum.github.io/maestro/getting-started/gpu-access.html));
+  ([GPU setup guide](https://qoroquantum.github.io/maestro/getting-started/gpu-access.html)).
+  Note that the [Benchmarks](../benchmarks.md) in these docs are CPU-only, and
+  on `SimulatorType.Gpu`, `T1` decay runs as a probabilistic reset on
+  `Statevector`/`MatrixProductState` (and as amplitude damping on
+  `DensityMatrix`); `twirled_circuit()` adjusts the decoder DEM accordingly.
 - `max_simulators=...` to cap the number of threads used by a single sampler.
 
 The one exception is `seed`, which belongs on `simulate()` or `compile_sampler()`

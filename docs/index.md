@@ -58,7 +58,8 @@ Complete class, method, and helper documentation for `MaestroBackend`,
 ::::
 
 `deltakit-maestro` is open source under GPL-3.0-or-later at
-[github.com/QoroQuantum/deltakit-maestro](https://github.com/QoroQuantum/deltakit-maestro).
+[github.com/QoroQuantum/deltakit-maestro](https://github.com/QoroQuantum/deltakit-maestro)
+([CITATION.cff](https://github.com/QoroQuantum/deltakit-maestro/blob/main/CITATION.cff)).
 For the underlying simulator and circuit framework, see the
 [Maestro documentation](https://qoroquantum.github.io/maestro/) and the
 [Deltakit documentation](https://deltakit.riverlane.com/).

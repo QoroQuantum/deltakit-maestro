@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+title: deltakit-maestro
+message: "If you use deltakit-maestro in your research, please cite it using the metadata from this file."
+type: software
+authors:
+  - name: "Qoro Quantum"
+    email: "team@qoroquantum.de"
+repository-code: "https://github.com/QoroQuantum/deltakit-maestro"
+url: "https://qoroquantum.github.io/deltakit-maestro/"
+license: GPL-3.0-or-later
+version: "0.2.0"
+keywords:
+  - quantum-error-correction
+  - deltakit
+  - maestro
+  - stim
+  - sinter
+  - coherent-noise
+  - matrix-product-state
+  - extended-stabilizer

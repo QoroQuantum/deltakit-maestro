@@ -293,17 +293,7 @@ def mps_chi(data: dict, out: pathlib.Path):
         err = np.array([r["mps"]["detection_rate_err"] for r in rows])
         ref, ref_err = sv["detection_rate"], sv["detection_rate_err"]
         ax.axhspan(ref - 2 * ref_err, ref + 2 * ref_err, color=STIM, alpha=0.18, linewidth=0)
-        ax.axhline(ref, color=STIM, linewidth=2)
-        ax.annotate(
-            "exact statevector (±2σ)",
-            (chi[0], ref + 2 * ref_err),
-            xytext=(0, 4),
-            textcoords="offset points",
-            ha="left",
-            va="bottom",
-            fontsize=9,
-            color=INK,
-        )
+        ax.axhline(ref, color=STIM, linewidth=2, label="exact statevector (±2σ)")
         ax.errorbar(
             chi,
             val,
@@ -467,6 +457,125 @@ def coherent(surface: dict | None, repetition: dict | None, out: pathlib.Path):
     save(fig, out, "coherent")
 
 
+def coherent_fitted(data: dict, out: pathlib.Path):
+    """Nominal vs. detection-matched Pauli twirl bracketing coherent noise with distance."""
+    rep = [r for r in data["results"] if r["part"] == "repetition"]
+    if not rep:
+        return
+    lambdas = {e["p"]: e for e in data.get("suppression", [])}
+
+    fig, (left, right) = plt.subplots(1, 2, figsize=(10.4, 4.0), layout="constrained")
+
+    # Left: LEP vs distance at p = 0.01 showing the three Λ slopes bracketing coherent noise.
+    rows_01 = sorted((r for r in rep if r["p"] == 0.01), key=lambda r: r["d"])
+    d_01 = np.array([r["d"] for r in rows_01])
+    lam = lambdas.get(0.01, {})
+    fmt_lam = lambda k: f" (Λ = {lam[k][0]:.3f})" if k in lam else ""
+
+    h_fit = left.plot(
+        d_01,
+        [r["fitted"]["lep"] for r in rows_01],
+        color=ORANGE,
+        linestyle="--",
+        marker="s",
+        markersize=5.5,
+        markerfacecolor=SURFACE,
+        label=f"fitted twirl{fmt_lam('fitted')}",
+    )[0]
+    h_coh = left.errorbar(
+        d_01,
+        [r["coherent_lep"] for r in rows_01],
+        yerr=[2 * r["coherent_lep_err"] for r in rows_01],
+        color=BLUE,
+        marker="o",
+        markeredgecolor=SURFACE,
+        markeredgewidth=1.5,
+        elinewidth=1.5,
+        label=f"coherent (MPS){fmt_lam('coherent')}",
+    )
+    h_nom = left.plot(
+        d_01,
+        [r["twirl_lep"] for r in rows_01],
+        color=AQUA,
+        linestyle=":",
+        marker="^",
+        markersize=6,
+        markerfacecolor=SURFACE,
+        label=f"nominal twirl{fmt_lam('twirl')}",
+    )[0]
+    left.set(
+        title="Repetition codes, p = 0.01 (d rounds)",
+        xlabel="code distance d",
+        ylabel="logical error probability (LEP)",
+        yscale="log",
+    )
+    lep_ticks = [0.002, 0.005, 0.01, 0.02, 0.05]
+    left.set_yticks(lep_ticks, [f"{t:g}" for t in lep_ticks])
+    left.minorticks_off()
+    left.set_xticks(d_01)
+    left.legend(handles=[h_fit, h_coh, h_nom], loc="lower left", fontsize=9)
+
+    # Right: coherent ÷ nominal twirl (> 1) vs coherent ÷ fitted twirl (< 1) across distance.
+    right.axhline(1, color=INK_2, linewidth=1)
+    for p, color in ((0.01, BLUE), (0.005, ORANGE)):
+        rows = sorted((r for r in rep if r["p"] == p), key=lambda r: r["d"])
+        d = np.array([r["d"] for r in rows])
+        nom_ratio = np.array([r["coherent_lep"] / r["twirl_lep"] for r in rows])
+        nom_err = nom_ratio * np.array(
+            [
+                np.hypot(
+                    r["coherent_lep_err"] / r["coherent_lep"], r["twirl_lep_err"] / r["twirl_lep"]
+                )
+                for r in rows
+            ]
+        )
+        fit_ratio = np.array([r["coherent_over_fitted"] for r in rows])
+        fit_err = np.array([r["coherent_over_fitted_err"] for r in rows])
+        right.errorbar(
+            d,
+            nom_ratio,
+            yerr=2 * nom_err,
+            color=color,
+            marker="o",
+            markeredgecolor=SURFACE,
+            markeredgewidth=1.5,
+            elinewidth=1.5,
+            label=f"÷ nominal twirl, p = {p:g}",
+        )
+        right.errorbar(
+            d,
+            fit_ratio,
+            yerr=2 * fit_err,
+            color=color,
+            linestyle="--",
+            marker="s",
+            markersize=5.5,
+            markerfacecolor=SURFACE,
+            elinewidth=1.2,
+            label=f"÷ fitted twirl, p = {p:g}",
+        )
+    right.annotate(
+        "coherent = twirl",
+        (d_01[-1], 1),
+        xytext=(-4, 4),
+        textcoords="offset points",
+        ha="right",
+        va="bottom",
+        fontsize=9,
+        color=INK_2,
+    )
+    right.set(
+        title="Coherent ÷ twirl LEP ratio",
+        xlabel="code distance d",
+        ylabel="LEP ratio (±2σ)",
+    )
+    right.set_xticks(d_01)
+    right.set_ylim(0.50, 1.84)
+    right.legend(loc="upper left", fontsize=8.5, ncol=2)
+
+    save(fig, out, "coherent_fitted")
+
+
 def extended(exact: dict | None, surface: dict | None, qldpc: dict | None, out: pathlib.Path):
     """The extended stabilizer: converging on the statevector, and coherent over twirl past it."""
     twirl = [r for data in (surface, qldpc) if data for r in data["results"]]
@@ -616,6 +725,8 @@ def main():
     coherent(
         load(args.results, "coherent_surface"), load(args.results, "coherent_repetition"), args.out
     )
+    if data := load(args.results, "coherent_fitted"):
+        coherent_fitted(data, args.out)
     extended(
         load(args.results, "extended_exact"),
         load(args.results, "extended_surface"),

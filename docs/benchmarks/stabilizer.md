@@ -47,7 +47,20 @@ Every point reached 5,000 logical errors from each sampler except two that
 stopped at 50 million shots: Toy noise at p=0.001 on d=5, with 4,001 (Maestro)
 and 3,937 (Stim), and on d=7, with 450 and 505.
 
-The throughput behind the speed comparison above, on surface, repetition,
-toric and bivariate bicycle codes, is in
+## Sampling throughput
+
+For pure Pauli noise, Stim remains faster on x86 (1.4–2.6× on a single thread
+across surface, repetition, toric, and bivariate bicycle codes; on Apple
+Silicon, where Stim has no SIMD build, the two are comparable):
+
+```{figure} figures/stabilizer_speed.png
+:alt: Two plots of single-thread Pauli-frame detection-event throughput on x86. Left, rotated surface code SI1000(0.002) shots per second from d=3 to d=15 for Stim and Maestro on a log scale. Right, Maestro divided by Stim throughput ratio across 18 circuit and noise configurations, ranging from 0.39x to 0.72x.
+
+Single-thread detection-event sampling throughput on x86 (`c2-standard-30`) via
+`compile_sampler(...).sample_detection_events()` vs. Stim's
+`compile_detector_sampler().sample()`.
+```
+
+The full throughput measurements are in
 `benchmarks/results/stabilizer_speed.json`, from
 `benchmarks/stabilizer_speed.py`.

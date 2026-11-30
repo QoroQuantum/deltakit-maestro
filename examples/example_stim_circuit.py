@@ -66,18 +66,18 @@ def build_repetition_code(p: float) -> stim.Circuit:
     )
 
 
-def compute_logical_error_rate(
+def compute_logical_error_probability(
     detector_error_model: stim.DetectorErrorModel,
     detection_events: np.ndarray,
     observable_flips: np.ndarray,
 ) -> tuple[float, float]:
-    """Decode detection events using PyMatching and return (error_rate, standard_error)."""
+    """Decode detection events using PyMatching and return (lep, standard_error)."""
     matcher = pymatching.Matching.from_detector_error_model(detector_error_model)
     predicted_observables = matcher.decode_batch(detection_events)
     failures = np.any(predicted_observables != observable_flips, axis=1)
-    rate = float(failures.mean())
-    std_err = float(np.sqrt(rate * (1 - rate) / len(failures)))
-    return rate, std_err
+    lep = float(failures.mean())
+    std_err = float(np.sqrt(lep * (1 - lep) / len(failures)))
+    return lep, std_err
 
 
 # =============================================================================
@@ -170,8 +170,8 @@ def step_4_manual_decoding(backend: MaestroBackend, circuit: stim.Circuit):
         "Maestro": (backend_dets, backend_obs),
         "Stim": (stim_dets, stim_obs),
     }.items():
-        rate, err = compute_logical_error_rate(dem, dets, obs)
-        print(f"  {name:<8} logical error rate {rate:.4f} ± {err:.4f}")
+        lep, err = compute_logical_error_probability(dem, dets, obs)
+        print(f"  {name:<8} logical error probability (LEP) {lep:.4f} ± {err:.4f}")
 
     print("\n  The DEM is the sampler task's own, so it matches the noise that is simulated.")
 
@@ -197,14 +197,14 @@ def step_5_sinter_parameter_sweep(backend: MaestroBackend):
         max_batch_size=1000,
     )
 
-    print(f"  {'p':>6} │ {'shots':>6} │ {'errors':>6} │ {'LER':>15}")
+    print(f"  {'p':>6} │ {'shots':>6} │ {'errors':>6} │ {'LEP':>15}")
     print(f"  {'─' * 42}")
     for stat in sorted(collected_stats, key=lambda s: s.json_metadata["p"]):
-        ler = stat.errors / stat.shots
-        std_err = float(np.sqrt(ler * (1 - ler) / stat.shots))
+        lep = stat.errors / stat.shots
+        std_err = float(np.sqrt(lep * (1 - lep) / stat.shots))
         print(
             f"  {stat.json_metadata['p']:>6.3f} │ {stat.shots:>6} │ {stat.errors:>6} │ "
-            f"{ler:.4f} ± {std_err:.4f}"
+            f"{lep:.4f} ± {std_err:.4f}"
         )
 
 

@@ -207,11 +207,18 @@ def run_section_2_noise_modes(si1000_circuit_instance: stim.Circuit):
         task = backend.as_sinter_task(
             si1000_circuit_instance, scenario.noise_type, **scenario.noise_kwargs
         )
-        noise_layers = {
-            k: v
-            for k, v in task.json_metadata["noise"].items()
-            if k not in ("noise_type", "stim_noise")
-        }
+        raw_noise = task.json_metadata["noise"]
+        if scenario.noise_type == "coherent":
+            # Coherent mode replaces gate depolarizing with an isotropic rotation
+            # (defaulting to p_2q); p_1q and p_2q depolarizing are not applied.
+            noise_layers = {"coherent": raw_noise.get("coherent", raw_noise["p_2q"])}
+            for key in ("readout_error", "t1"):
+                if key in raw_noise:
+                    noise_layers[key] = raw_noise[key]
+        else:
+            noise_layers = {
+                k: v for k, v in raw_noise.items() if k not in ("noise_type", "stim_noise")
+            }
         simulation_type = backend.config_for(
             scenario.noise_type, **scenario.noise_kwargs
         ).simulation_type

@@ -18,20 +18,35 @@ noise on larger codes (see
 ## What `'coherent'` simulates
 
 With `noise_type='coherent'`, gate depolarizing noise is stripped from the
-circuit and replaced by a single-qubit unitary over-rotation of angle
-`ε = 2·arcsin√p` about a body diagonal of the Bloch sphere after every gate on
-every qubit that gate touches. Idle, reset, and readout noise remain in the
-circuit unchanged. With `noise_type='full'`, the circuit's stochastic Pauli gate
-noise is kept and the coherent rotation is applied alongside it.
+circuit and replaced by a single-qubit unitary over-rotation applied after every
+gate on every qubit that gate touches:
 
-- **Strength (`coherent=`):** sets the per-gate rotation infidelity `p`. When
+```text
+U = exp(-i (ε / 2) (n · σ)) = cos(ε / 2) I - i sin(ε / 2) (n_x X + n_y Y + n_z Z)
+```
+
+where `ε = 2·arcsin(√p)` and `n = (±1, ±1, ±1) / √3` is a body diagonal of the
+Bloch sphere. Because `cos²(ε/2) = 1 - p` and `sin²(ε/2) · n_k² = p / 3` for
+each `k ∈ {x, y, z}`, the exact Pauli twirl of `U` is `DEPOLARIZE1(p)`. Idle,
+reset, and readout noise remain in the circuit unchanged. With
+`noise_type='full'`, the circuit's stochastic Pauli gate noise is kept and `U`
+is applied alongside it.
+
+- **Strength (`coherent=`):** sets the per-gate **process (entanglement)
+  infidelity** `p`, matching `DEPOLARIZE1(p)`'s total Pauli error probability
+  (the corresponding average gate infidelity over pure states is `2p/3`). When
   omitted, it defaults to the circuit's extracted two-qubit gate error rate
   `p_2q`.
-- **Rotation axis:** each qubit rotates about a body diagonal
-  `(±1, ±1, ±1)/√3`, drawn independently at the beginning of each shot and held
-  fixed throughout that shot. A run averages over an ensemble of devices with
-  random static miscalibrations while keeping rotations coherent across rounds
+- **Rotation axis:** each qubit draws a body diagonal `(±1, ±1, ±1) / √3`
+  independently at the start of each shot and holds it fixed throughout that
+  shot. A run averages over an ensemble of devices with random static
+  miscalibrations while preserving full phase coherence across gates and rounds
   within each shot.
+- **Uniform or fixed-axis over-rotations:** if you instead want a fixed axis
+  across all qubits and shots (for example, a uniform `RZ(θ)` over-rotation
+  common in analytical surface-code studies), configure it directly on a custom
+  `maestro.NoiseModel` with `nm.set_coherent_rotation(q, rx, ry, rz)` (see
+  [Custom Maestro noise model](../examples/custom_noise_model.md)).
 
 ## Comparing against the Pauli twirl
 
@@ -90,16 +105,17 @@ qubits of each 2Q gate (roughly `2p` total, where `SI1000` has `p`).
 :::
 
 Measured on the `d=3`, 3-round surface code memory circuit at `p=0.01` (logical
-error probability decoded with PyMatching):
+error probability decoded with PyMatching, from the
+[coherent noise notebook](../examples/coherent_noise_d3.ipynb)):
 
 | Noise configuration | Logical error probability (LEP) |
 |---|---|
-| Raw `SI1000` Pauli (`Stabilizer`) | 0.1987 ± 0.0009 |
-| Pauli twirl of `'coherent'` (`Stabilizer`) | 0.2328 ± 0.0009 |
-| `'coherent'` (`MatrixProductState`, 800 shots) | 0.288 ± 0.016 |
+| Raw `SI1000` Pauli (`Stabilizer`) | 0.1986 ± 0.0009 |
+| Pauli twirl of `'coherent'` (`Stabilizer`) | 0.2329 ± 0.0009 |
+| `'coherent'` (`MatrixProductState`, 800 shots) | 0.3050 ± 0.0163 |
 
-The ~17% jump from raw `SI1000` (`0.1987`) to the Pauli twirl of `'coherent'`
-(`0.2328`) comes solely from that higher per-gate error budget before any
-coherent interference occurs. Comparing `'coherent'` (`0.288`) against
-`twirled_circuit(..., noise_type='coherent')` (`0.2328`) matches every per-gate
-infidelity and isolates the effect of coherence cleanly.
+The ~17% jump from raw `SI1000` (`0.1986`) to the Pauli twirl of `'coherent'`
+(`0.2329`) comes solely from that higher per-gate error budget before any
+coherent interference occurs. Comparing `'coherent'` (`0.3050`, ratio `1.31`)
+against `twirled_circuit(..., noise_type='coherent')` (`0.2329`) matches every
+per-gate infidelity and isolates the effect of coherence cleanly.

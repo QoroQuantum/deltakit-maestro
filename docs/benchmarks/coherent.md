@@ -10,27 +10,28 @@ twirl's detector error model. What differs is only what the twirl leaves out.
 
 ```python
 sampler = backend.compile_sampler(noisy, decoder=None, noise_type='coherent')
-coherent = sampler.sample_detection_events(shots)              # MPS
+coherent = sampler.sample_detection_events(shots)                                 # MPS: (dets, obs)
 twirl = backend.twirled_circuit(noisy, noise_type='coherent')
-pauli = twirl.compile_detector_sampler().sample(shots)          # Stim
-dem = sampler.task.detector_error_model                         # decodes both
+pauli = twirl.compile_detector_sampler().sample(shots, separate_observables=True) # Stim: (dets, obs)
+dem = sampler.task.detector_error_model                                           # decodes both
 ```
 
 `noise_type='coherent'` replaces each gate's depolarizing noise in a Deltakit
-SI1000(p) circuit by an over-rotation of the same infidelity about a body
-diagonal of the Bloch sphere, with a sign drawn once per qubit per shot. Idle,
-reset and readout noise stay as they are (see [Coherent
+SI1000(p) circuit by an over-rotation of the same process infidelity about a
+body diagonal of the Bloch sphere, with a sign drawn once per qubit per shot.
+Idle, reset and readout noise stay as they are (see [Coherent
 noise](../guide/coherent_noise.md)).
 
-In short: the twirl underestimates the logical error rate by 17–40% on the
-rotated d=3 surface code, most at the weakest noise. On repetition codes the
-gap grows with distance, to 45% at d=15: the twirl overstates how fast the
-logical error rate falls as the code grows. A stronger twirl doesn't fix it.
-Fitted to fire as many detection events as coherent noise, the twirl
-overestimates the logical error rate instead, and that gap grows with distance
-too: coherent noise has 5–7% fewer logical errors than the fitted twirl on the
-surface code, and 37% fewer at d=15 (see [Not a stronger Pauli
-twirl](#not-a-stronger-pauli-twirl)).
+In short: coherent over-rotations produce **17–40% more** logical errors than
+their Pauli twirl on the rotated `d=3` surface code, most at the weakest noise
+(so the twirl underestimates the coherent LEP by 15–28%). On repetition codes
+the gap grows with distance, reaching **45% more** logical errors at `d=15` (a
+31% underestimate): the twirl overstates how fast the logical error probability
+falls as the code grows. A stronger twirl doesn't fix it. Fitted to fire as many
+detection events as coherent noise, the twirl overestimates the logical error
+probability instead, and that gap grows with distance too: coherent noise has
+5–7% fewer logical errors than the fitted twirl on the surface code, and 37%
+fewer at `d=15` (see [Not a stronger Pauli twirl](#not-a-stronger-pauli-twirl)).
 
 ## The rotated d=3 surface code
 
@@ -48,8 +49,8 @@ per point:
 The coherent runs have 14,587 logical errors at p=0.002 and 163,933 at
 p=0.01, so every ratio is measured to about 1%. Coherent noise gives more
 detection events and more logical errors at every strength, and the weaker the
-noise, the larger the excess: at p=0.002 the twirl misses 40% of the logical
-errors.
+noise, the larger the excess: at p=0.002 coherent noise produces **40% more**
+logical errors than its twirl (so the twirl misses 28% of them).
 
 ## Repetition codes, by distance
 
@@ -133,17 +134,36 @@ fitted = backend.twirled_circuit(noisy, noise_type='coherent', coherent=scale * 
 The fitted twirl fires as many detection events as coherent noise but makes
 more logical errors, at every point, and by more the larger the code: coherent
 noise has 93–95% of its logical errors on the surface code, and 63% on the d=15
-repetition code. Each fitted twirl ran until 20,000 logical errors; the ratios'
-errors include both runs' sampling error and the error of the coherent detection
-rate the fit matches. Decoding the fitted twirl with its own detector error model,
-as a study of that model would, lowers its logical error rate by at most 6.5%,
-and coherent noise still has 68–95% as many logical errors.
+repetition code (the fitted twirl overestimates LEP by 58% at d=15). Each fitted
+twirl ran until 20,000 logical errors; the ratios' errors include both runs'
+sampling error and the error of the coherent detection rate the fit matches.
+Decoding the fitted twirl with its own detector error model, as a study of that
+model would, lowers its logical error probability by at most 6.5%, and coherent
+noise still has 68–95% as many logical errors.
 
-So no Pauli twirl with one rate follows coherent noise as the code grows: at
-the nominal rate it is optimistic, fitted to the detection events it is
-pessimistic, and both drift further from coherent noise with distance.
-Neither stands in for the coherent simulation when projecting to larger
-codes.
+```{figure} figures/coherent_fitted.png
+:alt: Two plots of repetition codes against distance d from 3 to 15. Left, logical error probability at p=0.01 on a log axis: coherent noise (Λ=1.622) lies strictly between the pessimistic detection-matched fitted twirl (Λ=1.535) and the optimistic nominal twirl (Λ=1.717). Right, coherent divided by twirl LEP ratio at p=0.01 and p=0.005: coherent over nominal twirl rises above 1 (up to 1.45), while coherent over fitted twirl falls below 1 (down to 0.63).
+
+Nominal and detection-matched Pauli twirls bracket coherent noise on repetition
+codes. Left: LEP vs. distance at `p=0.01`, showing the three error-suppression
+slopes `Λ`. Right: coherent ÷ twirl LEP ratios (±2σ) diverging on opposite sides
+of 1 as distance grows.
+```
+
+Why does the detection-matched twirl overshoot? The fit holds `SI1000`'s idle,
+reset, and readout noise fixed and scales up only the after-gate depolarizing
+channel (`coherent=scale * p`, by 1.41–1.70×) until the mean detector rate
+matches. That uniform isotropic inflation increases independent spacelike
+data-qubit errors across the code faster than coherent over-rotations—whose
+amplitudes interfere within fixed-sign trajectories rather than acting as
+stronger independent flips—produce multi-qubit logical chains.
+
+So no single-rate Pauli twirl matches both the detection-event rate and the
+logical error scaling (`Λ`) as the code grows: at the nominal gate infidelity it
+is optimistic, fitted to the detection events it is pessimistic, and both drift
+further from coherent noise with distance. While an intermediate effective rate
+could be fit post-hoc to match `Λ` alone, neither the physical infidelity nor
+the observed syndrome rate predicts it without running the coherent simulation.
 
 ## Checking χ
 

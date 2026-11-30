@@ -37,6 +37,31 @@ Documentation only: the package is the same as 0.2.0.
   noise and Bond dimension pages quote its new numbers. On 0.3.16 coherent noise
   on the rotated d=3 code holds from χ=16, so the notes `example_bond_dimension.py`
   prints, and its page, no longer say χ=16 is still a little high.
+- A new runnable example, `examples/example_extended_stabilizer.py` (with its
+  page "Extended stabilizer beyond a statevector" and a smoke test in
+  `tests/test_examples.py`), demonstrates validating
+  `extended_stabilizer_amplitude_tolerance` against exact `Statevector` on `d=3`
+  and running small coherent errors (`noise_type='full'`) on the 49-qubit `d=5`
+  rotated surface code against its Pauli twirl.
+- Documentation and example polish:
+  - Added `figures/coherent_fitted.png` (from `benchmarks/plot.py`) to
+    illustrate the nominal vs. detection-matched Pauli twirl bracketing
+    coherent noise, fixed the label overlap in `figures/mps_chi.png`, and
+    embedded `figures/stabilizer_speed.png` on the Pauli noise benchmark page.
+  - Updated stale Maestro 0.3.15 numbers in the Coherent noise calibration table
+    and the stale "5× faster" Statevector note on the Simulation types page,
+    aligned percentage-increase vs. underestimate wording across benchmark
+    summaries, separated detection-rate and LEP χ² checks on the MPS page, and
+    standardized `LEP` terminology across examples.
+  - Fixed `examples/example_custom_noise_model.py` so the hot data qubit and
+    syndrome ancilla are identified dynamically from the compiled circuit rather
+    than hardcoded (the previous indices `0` and `2` had data and ancilla roles
+    swapped), and made `examples/example_noise_modes.py` display the effective
+    `NoiseModel` layers in `coherent` mode.
+  - Clarified the exact coherent over-rotation unitary, process vs. average
+    infidelity, fixed-axis `set_coherent_rotation`, calibrated vs. uncalibrated
+    DEMs for custom `NoiseModel`s, 2D MPS limits, and GPU `T1` scope in the
+    guide, and added `CITATION.cff`.
 
 ## [0.2.0]
 

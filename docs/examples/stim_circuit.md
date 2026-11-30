@@ -23,7 +23,7 @@ measurement-flip, and reset-flip noise at strength `p`.
 ```{literalinclude} ../../examples/example_stim_circuit.py
 :language: python
 :start-at: def build_repetition_code(p: float)
-:end-before: def compute_logical_error_rate(
+:end-before: def compute_logical_error_probability(
 ```
 
 ## Step 1: Noiseless validation against Stim
@@ -113,7 +113,7 @@ matches the exact noise model being simulated, so you can pass it straight to
 
 ```{literalinclude} ../_generated/example_stim_circuit.txt
 :language: text
-:start-at:   Maestro  logical error rate
+:start-at:   Maestro  logical error probability
 :end-before:   The DEM is the sampler task's own
 ```
 
@@ -139,8 +139,8 @@ each circuit and its noise metadata into a `sinter.Task`, and
 :end-before: ===
 ```
 
-As expected for a distance-5 repetition code, the logical error rate (LER) drops
-sharply as physical noise decreases from `0.06` down to `0.01`.
+As expected for a distance-5 repetition code, the logical error probability (LEP)
+drops sharply as physical noise decreases from `0.06` down to `0.01`.
 
 ## Key takeaways
 

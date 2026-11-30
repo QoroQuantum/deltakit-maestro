@@ -6,9 +6,9 @@ run through `deltakit-maestro` and verified against independent references
 
 | Study | Noise model | Maestro simulator | Codes & scale | Key finding |
 |---|---|---|---|---|
-| **[Coherent noise vs. Pauli twirl](benchmarks/coherent.md)** | Coherent over-rotations vs. twirl | `MatrixProductState` (`χ=32`) | Rotated `d=3` surface code; repetition codes `d=3..15` | Pauli twirl underestimates logical error rate by **17–40%** on `d=3` surface code and up to **45%** on `d=15` repetition code |
-| **[Extended stabilizer](benchmarks/extended.md)** | Pauli + small coherent (`p/4`) | `ExtendedStabilizer` (pruned) | Surface codes `d=3, 5, 7` (97q); `[[72,12,6]]` BB (144q) | Matches exact statevector at `d=3`; twirl misses **5–9%** of detection events and **≥16%** of logical errors at `d=5` |
-| **[`T1` decay on qLDPC codes](benchmarks/qldpc.md)** | Pauli + `T1` relaxation vs. twirl | `Stabilizer` (shot by shot) | `[[72,12,6]]` (144q) and `[[144,12,12]]` (288q) BB | Twirl fires **6–9%** more first-round detectors, **<1%** more overall, and matches logical error rates within uncertainty |
+| **[Coherent noise vs. Pauli twirl](benchmarks/coherent.md)** | Coherent over-rotations vs. nominal & fitted twirls | `MatrixProductState` (`χ=32`) | Rotated `d=3` surface code; repetition codes `d=3..15` | Coherent noise produces **17–40% more** logical errors than its Pauli twirl on `d=3` surface code and up to **45% more** on `d=15` repetition code; a detection-matched twirl overestimates them by **58%** instead |
+| **[Extended stabilizer](benchmarks/extended.md)** | Pauli + small coherent (`p/4`) | `ExtendedStabilizer` (pruned) | Surface codes `d=3, 5, 7` (97q); `[[72,12,6]]` BB (144q) | Matches exact statevector at `d=3`; coherent noise produces **5–9% more** detection events and **≥16% more** logical errors at `d=5` than its Pauli twirl |
+| **[`T1` decay on qLDPC codes](benchmarks/qldpc.md)** | Pauli + `T1` relaxation vs. twirl | `Stabilizer` (shot by shot) | `[[72,12,6]]` (144q) and `[[144,12,12]]` (288q) BB | Twirl fires **6–9%** more first-round detectors, **<1%** more overall, and matches logical error probabilities within uncertainty |
 | **[Matrix product state](benchmarks/mps.md)** | Pauli, coherent, and `T1` | `MatrixProductState` | Rotated `d=3` surface code; repetition codes up to `d=51` (101q) | Matches Stim (Pauli) and exact statevector (coherent/`T1`); scales to 101 qubits at 0.91 s/shot |
 | **[Pauli noise against Stim](benchmarks/stabilizer.md)** | `SI1000`, `SD6`, `Toy` Pauli | `Stabilizer` (Pauli frames) | Rotated surface codes `d=3, 5, 7` (54 configurations) | Matches Stim at all 54 points (`χ² = 56.2` on 54 d.o.f.); Stim is 1.4–2.6× faster on x86 |
 
@@ -29,8 +29,9 @@ Cloud `c2-standard-30` virtual machine (Intel Xeon Cascade Lake, 3.1 GHz, 15
 cores / 30 threads, 120 GB RAM, Debian 12) in November 2026; the 600,000-shot
 coherent sweep ran on an `n2d-highcpu-128` (128 threads) and the extended
 stabilizer study on a `c4-standard-32` (32 threads). Software stack:
-`deltakit-maestro` 0.1.2, `deltakit` 0.10.2, `stim` 1.16.0, `sinter` 1.16.0,
-`pymatching` 2.4.0, and Python 3.12. Most pages ran on pre-release builds of
+`deltakit-maestro` 0.1.2 (and 0.2.0 for the re-run Matrix product state page),
+`deltakit` 0.10.2, `stim` 1.16.0, `sinter` 1.16.0, `pymatching` 2.4.0, and
+Python 3.12. Most pages ran on pre-release builds of
 Maestro 0.3.16, from commits the release contains: `655dca4` on `main`, and for
 the extended stabilizer the branch of the pull request that added its pruning.
 The coherent sweep ran on Maestro 0.3.15. The matrix product state page ran

@@ -18,7 +18,7 @@ The notebook (`coherent_noise_d3.ipynb`) also requires `matplotlib` and Jupyter.
 Timings shown below are from a 12-core laptop; Stim's own sampler appears in a
 few guides only as an independent reference. The test suite also runs the
 Stim circuit, noise modes, custom noise model, and coherent noise scripts, plus
-the directional code script with fewer shots.
+the directional code and extended stabilizer scripts with fewer shots.
 :::
 
 ## Learning path
@@ -120,15 +120,28 @@ paper.
 
 ::::
 
-### 3. Coherent Noise & MPS Precision
+### 3. Coherent Noise, Extended Stabilizer & MPS Precision
 
-Use Maestro's Matrix Product State (MPS) engine to simulate non-Clifford
-coherent over-rotations and verify convergence with bond dimension χ.
+Simulate non-Clifford coherent over-rotations beyond statevector scale with
+Maestro's pruned `ExtendedStabilizer`, and verify MPS bond-dimension convergence
+on `d=3` surface codes and 1D chains.
 
-::::{grid} 1 1 2 2
+::::{grid} 1 1 2 3
 :gutter: 3
 
-:::{grid-item-card} 7. Coherent noise on a repetition code
+:::{grid-item-card} 7. Extended stabilizer beyond a statevector
+:link: extended_stabilizer
+:link-type: doc
+
+**Goal:** Run small coherent errors on a 49-qubit `d=5` surface code.
+
+- Amplitude-tolerance validation against exact `Statevector` at `d=3`
+- Pauli + weak coherent noise (`noise_type="full"`) vs. Pauli twirl at `d=5`
+
+~45 s · `examples/example_extended_stabilizer.py`
+:::
+
+:::{grid-item-card} 8. Coherent noise on a repetition code
 :link: coherent_noise
 :link-type: doc
 
@@ -140,7 +153,7 @@ coherent over-rotations and verify convergence with bond dimension χ.
 ~3 s · `examples/example_coherent_noise.py`
 :::
 
-:::{grid-item-card} 8. Bond dimension
+:::{grid-item-card} 9. Bond dimension
 :link: bond_dimension
 :link-type: doc
 
@@ -156,7 +169,7 @@ coherent over-rotations and verify convergence with bond dimension χ.
 
 ### Visual Notebook
 
-::::{card} 9. Coherent noise on a distance-3 surface code
+::::{card} 10. Coherent noise on a distance-3 surface code
 :link: coherent_noise_d3
 :link-type: doc
 
@@ -165,12 +178,12 @@ over-rotations (`χ=32`) against their Pauli twirl and SI1000 across noise
 strengths `p`, plus per-detector rate maps and event-count distributions.
 
 ```{figure} ../_generated/coherent_vs_twirl.png
-:alt: Two plots against noise strength p. Left, logical error probability: coherent noise is highest at every p, then its Pauli twirl, then SI1000. Right, the ratio of coherent noise to its twirl, between 1.1 and 1.3.
+:alt: Two plots against noise strength p. Left, logical error probability: coherent noise is highest at every p, then its Pauli twirl, then SI1000. Right, coherent divided by its Pauli twirl: the logical error probability ratio runs from 1.60 at p=0.003 to 1.31 at p=0.01, and the detection-event ratio stays between 1.12 and 1.20.
 
 Coherent noise on the d=3 surface code against its Pauli twirl and SI1000.
 ```
 
-~40 s · `examples/coherent_noise_d3.ipynb`
+~25 s · `examples/coherent_noise_d3.ipynb`
 ::::
 
 ```{toctree}
@@ -182,6 +195,7 @@ custom_noise_model
 surface_code
 deltakit_codes
 directional_code
+extended_stabilizer
 coherent_noise
 bond_dimension
 coherent_noise_d3

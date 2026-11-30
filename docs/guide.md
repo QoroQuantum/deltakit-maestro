@@ -34,7 +34,7 @@ class and function signature, see the [API reference](api.rst).
 
 - **[Bond dimension](guide/bond_dimension.md)** — Two-step verification (`noise_type='none'`
   and convergence sweeps) to ensure MPS truncation never masquerades as coherent
-  noise, plus automatic qubit chain ordering.
+  noise, plus which code families fit practical MPS bond dimensions.
 - **[Performance](guide/performance.md)** — Throughput across Pauli frames,
   shot-by-shot `T1` decay, and MPS coherent runs, plus multi-process CPU scaling.
 - **[Supported circuits and gotchas](guide/supported.md)** — Supported code

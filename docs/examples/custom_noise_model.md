@@ -49,7 +49,7 @@ per-coupler setter on `maestro.NoiseModel`:
 ```{literalinclude} ../../examples/example_custom_noise_model.py
 :language: python
 :start-at: def build_hot_qubit_model(
-:end-before: def decode_logical_error_rate(
+:end-before: def decode_logical_error_probability(
 ```
 
 **Output:**
@@ -65,14 +65,16 @@ per-coupler setter on `maestro.NoiseModel`:
 `MaestroCompiledSampler` accepts a `sinter.Task` (carrying the stripped circuit
 and the uniform baseline circuit's Detector Error Model), your custom
 `noise_model`, and a `maestro.SimulatorConfig` (built conveniently via
-`MaestroBackend.config_for()`).
+`MaestroBackend.config_for()`). Using the uniform baseline DEM models an
+uncalibrated decoder; if you want a device-calibrated decoder instead, build the
+DEM from a matching per-qubit Pauli-twirled Stim circuit.
 
 Here we compare three configurations decoded against the same baseline DEM:
 1. Uniform SI1000 baseline (`Stabilizer`).
-2. A `10×` hot qubit (`q0`), hot coupler `(0, 2)`, `T1`, and asymmetric readout
-   on ancilla `q2` (`Stabilizer`).
-3. Adding a systematic coherent rotation on `q0` and ZZ crosstalk on `(0, 2)`
-   (`MatrixProductState`, `χ=32`).
+2. A `10×` hot central data qubit, coupled two-qubit gate, `T1` decay, and
+   asymmetric readout on its coupled syndrome ancilla (`Stabilizer`).
+3. Adding a systematic coherent rotation on the hot data qubit and ZZ crosstalk
+   on the hot coupler (`MatrixProductState`, `χ=32`).
 
 ```{literalinclude} ../../examples/example_custom_noise_model.py
 :language: python

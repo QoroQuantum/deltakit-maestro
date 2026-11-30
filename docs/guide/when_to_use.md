@@ -33,8 +33,9 @@ so both runs are decoded identically on the same circuit. Key findings from the
   extrapolations to larger distances from twirled simulations optimistic.
 - A stronger twirl doesn't fix it. Fitted to fire as many detection events as
   the coherent noise, the twirl overestimates the logical errors instead, by
-  **58% at `d=15`**, and understates Λ. No Pauli twirl with a single rate follows
-  coherent noise as the code grows (see
+  **58% at `d=15`**, and understates Λ. No single-rate Pauli twirl matches both
+  the detection-event rate and the logical error scaling (`Λ`) as the code grows
+  (see
   [Not a stronger Pauli twirl](../benchmarks/coherent.md#not-a-stronger-pauli-twirl)).
 
 **Coherent over-rotations.** No Clifford simulator can execute unitary
@@ -53,9 +54,12 @@ stochastic Pauli noise—as on typical superconducting hardware—Maestro's exte
 stabilizer simulator handles codes that neither a statevector nor an MPS can
 hold: surface codes up to `d=7` (97 qubits) and the `[[72,12,6]]` bivariate
 bicycle code (144 qubits). With coherent infidelity equal to a quarter of
-`SI1000(0.002)`'s two-qubit gate error, the Pauli twirl misses 5–9% of detection
-events and at least 16% of logical errors at `d=5` (see
-[Extended stabilizer](../benchmarks/extended.md); requires Maestro 0.3.16+).
+`SI1000(0.002)`'s two-qubit gate error, coherent noise produces **5–9% more**
+detection events and **at least 16% more** logical errors at `d=5` than its Pauli
+twirl (see
+[Extended stabilizer](../benchmarks/extended.md) and the runnable
+[Extended stabilizer example](../examples/extended_stabilizer.md); requires
+Maestro 0.3.16+).
 
 **`T1` decay.** Relaxation toward `|0⟩` is not a Pauli channel either. Maestro's
 stabilizer simulator runs it shot by shot as a probabilistic reset to `|0⟩` with

@@ -167,8 +167,8 @@ here, not with the paper.
   gate, as a native gate would (see [Supported circuits](../guide/supported.md)).
 - `T1` decay on a 96-qubit qLDPC code runs on Maestro's stabilizer shot by
   shot, and its twirl, decoded alike, shows what the Pauli approximation changes.
-- **Next:** [Coherent noise on a repetition code](coherent_noise.md) moves from
-  `T1` decay to coherent over-rotations on Maestro's MPS engine.
+- **Next:** [Extended stabilizer beyond a statevector](extended_stabilizer.md)
+  runs small coherent over-rotations on a 49-qubit `d=5` surface code.
 
 ---
 

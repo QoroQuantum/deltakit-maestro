@@ -97,3 +97,18 @@ def test_custom_noise_model_example(capsys):
     assert "+ Coherent rot & ZZ crosstalk" in out
     sweep = out.split("3. Multi-worker sinter.collect")[1]
     assert sweep.count("2000") == 3
+
+
+def test_extended_stabilizer_example(capsys):
+    out = run_example(
+        "example_extended_stabilizer",
+        capsys,
+        SHOTS_D3=100,
+        SHOTS_D5=20,
+        SHOTS_D5_CHECK=10,
+        SHOTS_TWIRL=2_000,
+    )
+    assert "d=5 circuit: 49 qubits" in out
+    assert "Statevector (exact)" in out
+    assert "Extended, tol=0.0003" in out
+    assert "Pauli twirl (Stabilizer)" in out

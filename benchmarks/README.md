@@ -15,7 +15,7 @@ tables the pages quote.
 | `mps.py chi` | convergence in the bond dimension χ, against exact statevector | ~40 min |
 | `mps.py confirm` | one converged run with 40,000 shots each, against exact statevector | ~5 min |
 | `mps.py scaling` | time a shot against code size, MPS and statevector, with χ=64 and statevector checks | ~25 min |
-| `coherent.py` | coherent noise on MPS against its Pauli twirl on Stim: the d=3 surface code against noise strength, repetition codes against distance | ~2½ hours on 128 threads |
+| `coherent.py` | coherent noise on MPS against its Pauli twirl on Stim (`surface`, `repetition`), plus a detection-rate-matched Pauli twirl (`fitted`) | ~2½ hours on 128 threads (`fitted`: ~25 min on 12 cores) |
 | `extended.py` | Pauli noise plus a small coherent part on the extended stabilizer: against exact statevector on d=3, against its Pauli twirl on surface codes to d=7 and the [[72,12,6]] bivariate bicycle code. Needs Maestro 0.3.16 | ~4½ hours on 32 threads |
 | `qldpc_decoders.py` | speed, memory and accuracy of four `ldpc` decoders on the same shots of the [[72,12,6]] and [[144,12,12]] bivariate bicycle codes, against BP-OSD-CS 7 | ~1¼ hours |
 | `qldpc.py rates` | `T1` decay, shot by shot, against its Pauli twirl on those codes: detection rates, overall and in the first round, and sampling speed on one thread | ~1¾ hours on one thread |
@@ -28,7 +28,9 @@ pip install -e ".[examples]" matplotlib    # from the repository root
 python benchmarks/stabilizer_speed.py
 python benchmarks/stabilizer_ler.py
 python benchmarks/mps.py                    # every part
-OMP_NUM_THREADS=1 WORKERS=120 python benchmarks/coherent.py   # on a large machine
+OMP_NUM_THREADS=1 WORKERS=120 python benchmarks/coherent.py   # surface, repetition, and fitted
+# Or run the Stim-only fitted-twirl comparison from saved coherent results:
+WORKERS=12 python benchmarks/coherent.py fitted
 OMP_NUM_THREADS=1 WORKERS=32 python benchmarks/extended.py    # needs Maestro 0.3.16
 OMP_NUM_THREADS=1 python benchmarks/qldpc_decoders.py
 OMP_NUM_THREADS=1 python benchmarks/qldpc.py rates            # one thread, for the sampling speed

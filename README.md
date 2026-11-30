@@ -26,7 +26,8 @@ same DEM, you can directly measure what the Pauli approximation misses:
   errors** at `d=15`—because the Pauli twirl overstates the error-suppression factor.
 - A stronger twirl doesn't fix it: fitted to fire as many detection events as the
   coherent noise, it overestimates the logical errors instead, by **58% at `d=15`**.
-  No Pauli twirl with a single rate follows coherent noise as the code grows (see
+  No single-rate Pauli twirl matches both the detection-event rate and the logical
+  error scaling (`Λ`) as the code grows (see
   [Benchmarks](https://qoroquantum.github.io/deltakit-maestro/benchmarks/coherent.html)).
 
 ## When to use it
@@ -144,6 +145,8 @@ stats = sinter.collect(
 coherent = backend.simulate(noisy, shots=300, noise_type="coherent", seed=1)
 twirl_circuit = backend.twirled_circuit(noisy, noise_type="coherent")
 twirl = backend.simulate(twirl_circuit, shots=100_000, seed=1)
+ratio = coherent.detection_events.mean() / twirl.detection_events.mean()
+print(f"detection-event ratio (coherent / twirl): {ratio:.2f}x")
 ```
 
 Read the [Guide](https://qoroquantum.github.io/deltakit-maestro/guide.html) for details on
@@ -172,13 +175,20 @@ with [MPS bond-dimension checks](https://qoroquantum.github.io/deltakit-maestro/
     `d=3` surface code, plus step-by-step scripts (shown alongside their live
     output) covering plain Stim circuits, noise modes, custom per-qubit
     `maestro.NoiseModel`s, surface code sweeps, every Deltakit code family, a
-    directional qLDPC code with iSWAP gates and `T1` decay, repetition-code
+    directional qLDPC code with iSWAP gates and `T1` decay, pruned
+    `ExtendedStabilizer` on a 49-qubit `d=5` surface code, repetition-code
     coherent noise, and MPS bond-dimension checks.
   - [API reference](https://qoroquantum.github.io/deltakit-maestro/api.html).
 - [PyPI](https://pypi.org/project/deltakit-maestro/).
 - [Maestro docs](https://qoroquantum.github.io/maestro/).
 - [Changelog](https://github.com/QoroQuantum/deltakit-maestro/blob/main/CHANGELOG.md).
 - [Contributing](https://github.com/QoroQuantum/deltakit-maestro/blob/main/CONTRIBUTING.md): running the tests and building the docs.
+
+## Citing
+
+If you use `deltakit-maestro` in research, please cite this repository using
+[CITATION.cff](https://github.com/QoroQuantum/deltakit-maestro/blob/main/CITATION.cff)
+(or GitHub's "Cite this repository" button).
 
 ## License
 

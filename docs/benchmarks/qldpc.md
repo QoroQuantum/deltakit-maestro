@@ -141,7 +141,7 @@ decoder check and the logical error rates on 30 worker processes of one thread
 each, so a decoding time is one worker's with every other thread busy.
 
 ```bash
-OMP_NUM_THREADS=1 python benchmarks/qldpc_decoders.py              # ~1½ hours on 30 threads
+OMP_NUM_THREADS=1 python benchmarks/qldpc_decoders.py              # ~1¼ hours on 30 threads
 OMP_NUM_THREADS=1 python benchmarks/qldpc.py rates                 # ~1¾ hours on one thread
 OMP_NUM_THREADS=1 WORKERS=30 python benchmarks/qldpc.py logical    # ~5 hours on 30 threads
 ```

@@ -21,8 +21,8 @@ unitary gate:
 |---|---|
 | `p_1q`, `p_2q` gate depolarizing | Exact `DEPOLARIZE1(p_1q)`, `DEPOLARIZE2(p_2q)` |
 | Coherent over-rotation (`coherent`) | Exact single-gate twirl `DEPOLARIZE1(coherent)` |
-| `T1` decay γ under amplitude damping (`DensityMatrix`, `MatrixProductOperator`, or QCSim / Qiskit Aer `Statevector` and `MatrixProductState`) | `PAULI_CHANNEL_1(γ/4, γ/4, (1-√(1-γ))²/4)` |
-| `T1` decay γ under probabilistic reset (`Stabilizer` and all other simulation types / engines) | `PAULI_CHANNEL_1(γ/4, γ/4, γ/4)` (dephases roughly twice as fast as amplitude damping) |
+| `T1` decay γ under amplitude damping (`DensityMatrix`, `MatrixProductOperator`, or QCSim / Qiskit Aer `Statevector` and `MatrixProductState`) | `PAULI_CHANNEL_1(γ/4, γ/4, (1-√(1-γ))²/4)` (`T2 = 2·T1` dephasing) |
+| `T1` decay γ under probabilistic reset (`Stabilizer` and all other simulation types / engines) | `PAULI_CHANNEL_1(γ/4, γ/4, γ/4)` (`T2 = T1`, dephases roughly twice as fast as amplitude damping) |
 | `readout_error` override | Composed onto each measurement's existing flip probability (`p_own + p_ro - 2·p_own·p_ro`) |
 
 For `noise_type='pauli'` without overrides, the DEM is simply the input circuit's
@@ -62,6 +62,16 @@ Do not decode Maestro's detection events using a decoder built via Deltakit's
 `PyMatchingDecoder.construct_decoder_and_stim_circuit()`. That helper orders
 gates and detectors differently from `circuit.as_stim_circuit()`, so its detector
 indices will not match the shots returned by Maestro.
+:::
+
+:::{note} DEMs for custom per-qubit `maestro.NoiseModel`s
+{func}`~deltakit_maestro.pauli_twirl_circuit` builds uniform-rate DEMs matching
+`MaestroBackend`'s layers. When you run a heterogeneous per-qubit or per-coupler
+`maestro.NoiseModel` via `MaestroCompiledSampler` (see
+[Custom Maestro noise model](../examples/custom_noise_model.md)), passing the
+uniform baseline circuit's DEM models an uncalibrated decoder; if you want a
+device-calibrated decoder instead, construct the matching per-qubit Pauli-twirled
+`stim.Circuit` and compute `detector_error_model()` from it.
 :::
 
 ## Codes whose errors aren't graphlike

@@ -58,9 +58,6 @@ from deltakit_maestro import (
 
 BASE_P = 0.005  # Baseline SI1000 noise parameter
 ROUNDS = 3
-HOT_DATA_QUBIT = 0  # Degraded data qubit index
-HOT_ANCILLA_QUBIT = 2  # Measure qubit coupled to HOT_DATA_QUBIT
-HOT_COUPLER = (0, 2)  # Degraded two-qubit gate pair
 PAULI_SHOTS = 4000
 MPS_SHOTS = 300
 SWEEP_SHOTS = 2000
@@ -90,9 +87,42 @@ def build_surface_code_base(p: float = BASE_P) -> tuple[stim.Circuit, stim.Circu
     return noisy, stripped, rates
 
 
+def pick_hot_coupler(circuit: stim.Circuit) -> tuple[int, int, tuple[int, int]]:
+    """Find a coupled (data_qubit, ancilla_qubit, gate_pair) from ``circuit``.
+
+    Ancilla qubits are measured in the first syndrome round, whereas data qubits
+    are measured only at the end. Selecting the highest-degree (central) data
+    qubit and one of its coupled ancillas keeps the roles accurate regardless of
+    Deltakit's qubit numbering.
+    """
+    first_meas = next(
+        {t.value for t in inst.targets_copy()}
+        for inst in circuit.flattened()
+        if stim.gate_data(inst.name).produces_measurements
+    )
+    data_qubits = set(range(circuit.num_qubits)) - first_meas
+    neighbors: dict[int, set[tuple[int, tuple[int, int]]]] = {}
+    for inst in circuit.flattened():
+        gate = stim.gate_data(inst.name)
+        if gate.is_unitary and gate.is_two_qubit_gate and inst.name != "II":
+            targets = [t.value for t in inst.targets_copy()]
+            for a, b in zip(targets[::2], targets[1::2]):
+                if (a in data_qubits) != (b in data_qubits):
+                    data_q, ancilla_q = (a, b) if a in data_qubits else (b, a)
+                    neighbors.setdefault(data_q, set()).add((ancilla_q, (a, b)))
+    if not neighbors:
+        raise ValueError("No data-ancilla two-qubit gate found in circuit")
+    data_q = max(sorted(neighbors), key=lambda q: len(neighbors[q]))
+    ancilla_q, coupler = min(neighbors[data_q])
+    return data_q, ancilla_q, coupler
+
+
 def build_hot_qubit_model(
     stripped: stim.Circuit,
     rates: dict[str, float],
+    data_qubit: int,
+    ancilla_qubit: int,
+    coupler: tuple[int, int],
     hot_scale: float = 10.0,
     include_coherent_and_crosstalk: bool = False,
 ) -> maestro.NoiseModel:
@@ -100,24 +130,24 @@ def build_hot_qubit_model(
     nm = build_noise_model(stripped, "pauli", **rates)
 
     # Per-qubit and per-coupler Pauli + T1 + asymmetric readout overrides
-    nm.set_1q_gate_depolarizing(HOT_DATA_QUBIT, rates["p_1q"] * hot_scale)
-    nm.set_2q_depolarizing(*HOT_COUPLER, rates["p_2q"] * hot_scale)
-    nm.set_t1(HOT_DATA_QUBIT, rates["p_2q"] * 0.5 * hot_scale)
+    nm.set_1q_gate_depolarizing(data_qubit, rates["p_1q"] * hot_scale)
+    nm.set_2q_depolarizing(*coupler, rates["p_2q"] * hot_scale)
+    nm.set_t1(data_qubit, rates["p_2q"] * 0.5 * hot_scale)
     nm.set_readout_error(
-        HOT_ANCILLA_QUBIT,
+        ancilla_qubit,
         p_meas1_prep0=rates["readout_error"] * 0.8,
         p_meas0_prep1=min(0.45, rates["readout_error"] * (1.0 + 0.15 * hot_scale)),
     )
 
     if include_coherent_and_crosstalk:
         # Non-Clifford hardware channels (require MatrixProductState simulation)
-        nm.set_coherent_rotation(HOT_DATA_QUBIT, rx=0.08, ry=0.0, rz=0.16)
-        nm.set_crosstalk(*HOT_COUPLER, strength=0.06)
+        nm.set_coherent_rotation(data_qubit, rx=0.08, ry=0.0, rz=0.16)
+        nm.set_crosstalk(*coupler, strength=0.06)
 
     return nm
 
 
-def decode_logical_error_rate(
+def decode_logical_error_probability(
     dem: stim.DetectorErrorModel,
     dets: np.ndarray,
     obs: np.ndarray,
@@ -136,7 +166,13 @@ def decode_logical_error_rate(
 # =============================================================================
 
 
-def step_1_inspect_custom_model(stripped: stim.Circuit, rates: dict[str, float]):
+def step_1_inspect_custom_model(
+    stripped: stim.Circuit,
+    rates: dict[str, float],
+    data_qubit: int,
+    ancilla_qubit: int,
+    coupler: tuple[int, int],
+):
     """Build and inspect custom maestro.NoiseModel instances."""
     print(f"\n{'─' * 76}")
     print("  1. Building a custom maestro.NoiseModel on top of SI1000 base rates")
@@ -145,14 +181,22 @@ def step_1_inspect_custom_model(stripped: stim.Circuit, rates: dict[str, float])
     print("  flips so a custom maestro.NoiseModel can assign per-qubit and per-coupler")
     print("  channels while keeping SI1000's idle and reset noise inside the circuit.\n")
 
-    pauli_hot = build_hot_qubit_model(stripped, rates, hot_scale=10.0)
+    pauli_hot = build_hot_qubit_model(
+        stripped, rates, data_qubit, ancilla_qubit, coupler, hot_scale=10.0
+    )
     coherent_hot = build_hot_qubit_model(
-        stripped, rates, hot_scale=10.0, include_coherent_and_crosstalk=True
+        stripped,
+        rates,
+        data_qubit,
+        ancilla_qubit,
+        coupler,
+        hot_scale=10.0,
+        include_coherent_and_crosstalk=True,
     )
 
     print(f"  Base SI1000 rates:       {rates}")
     print(
-        f"  Hot qubit / coupler:     q{HOT_DATA_QUBIT}, q{HOT_ANCILLA_QUBIT}, coupler {HOT_COUPLER}"
+        f"  Hot qubits / coupler:    data q{data_qubit}, ancilla q{ancilla_qubit}, coupler {coupler}"
     )
     print(
         f"  Hot Pauli + T1 model:    has_1q={pauli_hot.has_1q_gate_noise()}, "
@@ -170,6 +214,9 @@ def step_2_direct_sampling(
     noisy: stim.Circuit,
     stripped: stim.Circuit,
     rates: dict[str, float],
+    data_qubit: int,
+    ancilla_qubit: int,
+    coupler: tuple[int, int],
 ):
     """Sample and decode custom NoiseModel runs via MaestroCompiledSampler."""
     print(f"\n{'─' * 76}")
@@ -192,14 +239,22 @@ def step_2_direct_sampling(
         ),
         (
             "Hot qubit + T1 + asym readout",
-            build_hot_qubit_model(stripped, rates, hot_scale=10.0),
+            build_hot_qubit_model(
+                stripped, rates, data_qubit, ancilla_qubit, coupler, hot_scale=10.0
+            ),
             backend.config_for("pauli", t1=rates["p_2q"]),
             PAULI_SHOTS,
         ),
         (
             "+ Coherent rot & ZZ crosstalk",
             build_hot_qubit_model(
-                stripped, rates, hot_scale=10.0, include_coherent_and_crosstalk=True
+                stripped,
+                rates,
+                data_qubit,
+                ancilla_qubit,
+                coupler,
+                hot_scale=10.0,
+                include_coherent_and_crosstalk=True,
             ),
             backend.config_for("coherent"),
             MPS_SHOTS,
@@ -218,7 +273,7 @@ def step_2_direct_sampling(
             seed=SEED,
         )
         dets, obs = sampler.sample_detection_events(shots)
-        lep, err = decode_logical_error_rate(dem, dets, obs)
+        lep, err = decode_logical_error_probability(dem, dets, obs)
         sim_name = config.simulation_type.name
         print(f"  {label:<31} │ {sim_name:<18} │ {dets.mean():>9.4f} │ {lep:.4f} ± {err:.4f}")
 
@@ -227,6 +282,9 @@ def step_3_sinter_sweep(
     noisy: stim.Circuit,
     stripped: stim.Circuit,
     rates: dict[str, float],
+    data_qubit: int,
+    ancilla_qubit: int,
+    coupler: tuple[int, int],
 ):
     """Run a multi-worker Sinter sweep across custom NoiseModel instances."""
     print(f"\n{'─' * 76}")
@@ -251,7 +309,9 @@ def step_3_sinter_sweep(
             )
         )
         custom_decoders[decoder_key] = MaestroSinterSampler(
-            noise_model=build_hot_qubit_model(stripped, rates, hot_scale=scale),
+            noise_model=build_hot_qubit_model(
+                stripped, rates, data_qubit, ancilla_qubit, coupler, hot_scale=scale
+            ),
             config=config,
             decoder="pymatching",
         )
@@ -264,13 +324,13 @@ def step_3_sinter_sweep(
         max_batch_size=500,
     )
 
-    print(f"  {'hot_scale':>9} │ {'shots':>6} │ {'errors':>6} │ {'LER':>15}")
+    print(f"  {'hot_scale':>9} │ {'shots':>6} │ {'errors':>6} │ {'LEP':>15}")
     print(f"  {'─' * 45}")
     for stat in sorted(stats, key=lambda s: s.json_metadata["hot_scale"]):
         scale = stat.json_metadata["hot_scale"]
-        ler = stat.errors / stat.shots
-        err = float(np.sqrt(ler * (1 - ler) / stat.shots))
-        print(f"  {scale:>8.1f}x │ {stat.shots:>6} │ {stat.errors:>6} │ {ler:.4f} ± {err:.4f}")
+        lep = stat.errors / stat.shots
+        err = float(np.sqrt(lep * (1 - lep) / stat.shots))
+        print(f"  {scale:>8.1f}x │ {stat.shots:>6} │ {stat.errors:>6} │ {lep:.4f} ± {err:.4f}")
 
 
 # =============================================================================
@@ -280,6 +340,7 @@ def step_3_sinter_sweep(
 
 def main():
     noisy, stripped, rates = build_surface_code_base()
+    data_qubit, ancilla_qubit, coupler = pick_hot_coupler(stripped)
 
     print("=" * 76)
     print("  Custom maestro.NoiseModel — per-qubit calibration, crosstalk & Sinter")
@@ -287,13 +348,13 @@ def main():
     print(f"  Circuit:    d=3 rotated surface code ({stripped.num_qubits} qubits, {ROUNDS} rounds)")
 
     # 1. Build and inspect custom NoiseModel layers
-    step_1_inspect_custom_model(stripped, rates)
+    step_1_inspect_custom_model(stripped, rates, data_qubit, ancilla_qubit, coupler)
 
     # 2. Direct sampling and decoding on Stabilizer and MPS
-    step_2_direct_sampling(noisy, stripped, rates)
+    step_2_direct_sampling(noisy, stripped, rates, data_qubit, ancilla_qubit, coupler)
 
     # 3. Multi-worker Sinter sweep
-    step_3_sinter_sweep(noisy, stripped, rates)
+    step_3_sinter_sweep(noisy, stripped, rates, data_qubit, ancilla_qubit, coupler)
 
     print("=" * 76)
 
