@@ -158,6 +158,15 @@ here, not with the paper.
 :end-before: ===
 ```
 
+```{figure} ../_generated/directional_code.png
+:alt: Left, the 6 by 16 square grid of the 96-qubit N2E3N2 directional code showing one ancilla's 7-step N2E3N2 nearest-neighbor CPSWAP walk in blue arrows and its 7 measured data qubits in orange. Right top, detection-event rate across time slices t=0 to t=4 for T1 decay and its Pauli twirl. Right bottom, the Pauli twirl divided by T1 decay ratio (±2σ), starting at 1.044 in the initial round where data qubits begin in |0⟩ and settling near 1.00 in bulk rounds.
+
+Left: the 96-qubit `[[48,12,4]]` N2E3N2 square grid showing a single ancilla's
+7-step nearest-neighbor walk (`N, N, E, E, E, N, N`) and the weight-7 X
+stabiliser support it assembles across the twisted torus. Right: round-by-round
+detection rates and `twirl ÷ T1 decay` ratio (`±2σ`) from the live run above.
+```
+
 ## Key takeaways
 
 - A circuit built straight from a paper's construction, with no Deltakit code

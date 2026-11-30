@@ -35,6 +35,7 @@ gates are rewritten in Stim, with identities checked against Stim's tableaux.
 Usage:
     pip install -e ".[examples]"    # from the project root (deltakit-maestro/)
     python examples/example_directional_code.py
+    python examples/example_directional_code.py --plot directional_code.png  # needs matplotlib
 """
 
 # Deltakit must be imported before pymatching or ldpc's dependants load: with
@@ -48,6 +49,9 @@ from deltakit.circuit.gates import ISWAP, S_DAG, H
 from deltakit.explorer.qpu import QPU, NativeGateSetAndTimes, SI1000Noise
 
 # isort: split
+import argparse
+import itertools
+import os
 from collections import Counter
 
 import numpy as np
@@ -317,11 +321,312 @@ def z_score(a: tuple[float, float], b: tuple[float, float]) -> float:
 
 
 # =============================================================================
+# FIGURE (OPTIONAL: pass --plot PATH or set DIRECTIONAL_CODE_PLOT)
+# =============================================================================
+
+
+def _example_walk(
+    alpha: int, beta: int, d: int, start: tuple[int, int] = (2, 9)
+) -> tuple[
+    int,
+    int,
+    list[tuple[int, int]],
+    list[int],
+    list[int],
+    dict[int, bool],
+    list[tuple[int, int]],
+    list[tuple[int, int]],
+]:
+    """Lattice geometry, one N^alpha E^beta N^alpha ancilla trajectory, and its data support."""
+    width, height = beta * d // 2, 2 * alpha * d
+
+    def site(x: int, y: int) -> int:
+        k = x // width
+        return (x - k * width) * height + (y - k * alpha * d) % height
+
+    coords = [(i // height, i % height) for i in range(width * height)]
+    data = [i for i, (x, y) in enumerate(coords) if (x + y) % 2 == 0]
+    ancillas = [i for i, (x, y) in enumerate(coords) if (x + y) % 2 == 1]
+    x_type = {a: coords[a][0] % 2 == 0 for a in ancillas}
+    layers = [(0, 1)] * alpha + [(1, 0)] * beta + [(0, 1)] * alpha
+    where = list(range(len(coords)))
+    held = list(range(len(coords)))
+    target = coords.index(start)
+    path = [start]
+    support: list[int] = []
+
+    for dx, dy in layers:
+        moves = []
+        for a in ancillas:
+            q = where[a]
+            partner = site(coords[q][0] + dx, coords[q][1] + dy)
+            if a == target:
+                support.append(held[partner])
+            moves.append((a, q, partner))
+        for a, q, partner in moves:
+            state = held[partner]
+            where[a], where[state], held[partner], held[q] = partner, q, a, state
+            if a == target:
+                path.append(coords[partner])
+    return width, height, coords, data, ancillas, x_type, path, [coords[s] for s in support]
+
+
+def save_figure(
+    path: str,
+    noisy: stim.Circuit,
+    d_dets: np.ndarray,
+    t_dets: np.ndarray,
+) -> None:
+    """Save a two-part summary figure: N2E3N2 grid walk and per-round T1 vs. twirl."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    blue, orange, aqua = "#2a78d6", "#eb6834", "#1baf7a"
+    ink, ink_2, grid, surface = "#0b0b0b", "#52514e", "#e4e3de", "#fcfcfb"
+
+    plt.rcParams.update(
+        {
+            "figure.dpi": 110,
+            "savefig.dpi": 150,
+            "figure.facecolor": surface,
+            "axes.facecolor": surface,
+            "savefig.facecolor": surface,
+            "font.size": 10,
+            "axes.edgecolor": ink_2,
+            "axes.labelcolor": ink,
+            "axes.titlecolor": ink,
+            "axes.titlesize": 11,
+            "axes.titleweight": "bold",
+            "axes.titlelocation": "left",
+            "axes.spines.top": False,
+            "axes.spines.right": False,
+            "axes.grid": True,
+            "grid.color": grid,
+            "grid.linewidth": 0.8,
+            "axes.axisbelow": True,
+            "xtick.color": ink_2,
+            "ytick.color": ink_2,
+            "legend.frameon": False,
+            "lines.linewidth": 2,
+            "errorbar.capsize": 0,
+        }
+    )
+
+    fig = plt.figure(figsize=(10.5, 4.8), layout="constrained")
+    gs = fig.add_gridspec(2, 2, width_ratios=[0.78, 1.32], height_ratios=[1.0, 1.0])
+    ax_grid = fig.add_subplot(gs[:, 0])
+    ax_rate = fig.add_subplot(gs[0, 1])
+    ax_ratio = fig.add_subplot(gs[1, 1], sharex=ax_rate)
+
+    # Left panel: 6x16 square grid (96 qubits) with one N2E3N2 walk and its weight-7 support.
+    width, height, coords, data, ancillas, x_type, walk, support_xy = _example_walk(ALPHA, BETA, D)
+    ax_grid.grid(False)
+    for x in range(width):
+        ax_grid.plot([x, x], [0, height - 1], color=grid, linewidth=0.9, zorder=1)
+    for y in range(height):
+        ax_grid.plot([0, width - 1], [y, y], color=grid, linewidth=0.9, zorder=1)
+
+    support_set = set(support_xy)
+    other_data = [coords[q] for q in data if coords[q] not in support_set]
+    x_anc = [coords[a] for a in ancillas if x_type[a]]
+    z_anc = [coords[a] for a in ancillas if not x_type[a]]
+
+    ax_grid.scatter(
+        [p[0] for p in other_data],
+        [p[1] for p in other_data],
+        s=26,
+        facecolors=surface,
+        edgecolors="#9e9c96",
+        linewidths=1.0,
+        zorder=2,
+        label="data qubit (48)",
+    )
+    ax_grid.scatter(
+        [p[0] for p in x_anc],
+        [p[1] for p in x_anc],
+        s=22,
+        marker="s",
+        facecolors="#d8d6cf",
+        edgecolors="none",
+        zorder=2,
+        label="X / Z ancilla (48)",
+    )
+    ax_grid.scatter(
+        [p[0] for p in z_anc],
+        [p[1] for p in z_anc],
+        s=22,
+        marker="^",
+        facecolors="#d8d6cf",
+        edgecolors="none",
+        zorder=2,
+    )
+    ax_grid.scatter(
+        [p[0] for p in support_xy],
+        [p[1] for p in support_xy],
+        s=68,
+        facecolors=orange,
+        edgecolors=surface,
+        linewidths=1.2,
+        zorder=4,
+        label="weight-7 X check support",
+    )
+
+    # Draw the 7 nearest-neighbor CPSWAP / iSWAP steps (N, N, E, E, E, N, N).
+    for (x0, y0), (x1, y1) in itertools.pairwise(walk):
+        ax_grid.annotate(
+            "",
+            xy=(x1, y1),
+            xytext=(x0, y0),
+            arrowprops={
+                "arrowstyle": "-|>,head_width=0.22,head_length=0.35",
+                "color": blue,
+                "lw": 2.2,
+                "shrinkA": 3,
+                "shrinkB": 4,
+            },
+            zorder=5,
+        )
+    ax_grid.scatter(
+        [walk[0][0]],
+        [walk[0][1]],
+        s=72,
+        marker="s",
+        facecolors=blue,
+        edgecolors=surface,
+        linewidths=1.2,
+        zorder=6,
+        label="ancilla N2E3N2 walk",
+    )
+    ax_grid.annotate(
+        "start",
+        walk[0],
+        xytext=(-8, 0),
+        textcoords="offset points",
+        ha="right",
+        va="center",
+        fontsize=8.5,
+        color=blue,
+        weight="bold",
+    )
+    ax_grid.set(
+        title="N2E3N2 grid (96 qubits)",
+        xlabel="grid x",
+        ylabel="grid y",
+        xlim=(-0.6, width - 0.4),
+        ylim=(-0.7, height - 0.3),
+        xticks=range(width),
+        yticks=range(0, height, 3),
+    )
+    ax_grid.legend(
+        loc="upper center",
+        bbox_to_anchor=(0.48, -0.14),
+        ncol=2,
+        fontsize=8,
+        columnspacing=0.9,
+        handletextpad=0.35,
+    )
+
+    # Right panels: per-round T1 decay vs. Pauli twirl detection rates and ratio.
+    det_coords = noisy.get_detector_coordinates()
+    times = sorted({int(c[2]) for c in det_coords.values()})
+    d_means, d_errs, t_means, t_errs, ratios, ratio_errs = [], [], [], [], [], []
+    for t in times:
+        idx = [i for i, c in det_coords.items() if int(c[2]) == t]
+        dm, de = rate(d_dets[:, idx].mean(1))
+        tm, te = rate(t_dets[:, idx].mean(1))
+        r = tm / dm
+        re = r * float(np.hypot(de / dm, te / tm))
+        d_means.append(dm)
+        d_errs.append(de)
+        t_means.append(tm)
+        t_errs.append(te)
+        ratios.append(r)
+        ratio_errs.append(re)
+
+    t_arr = np.array(times)
+    ax_rate.errorbar(
+        t_arr - 0.06,
+        d_means,
+        yerr=[2 * e for e in d_errs],
+        color=blue,
+        marker="o",
+        markeredgecolor=surface,
+        markeredgewidth=1.4,
+        markersize=7,
+        elinewidth=1.5,
+        label=f"T1 decay, shot by shot (γ={T1:g})",
+    )
+    ax_rate.errorbar(
+        t_arr + 0.06,
+        t_means,
+        yerr=[2 * e for e in t_errs],
+        color=orange,
+        linestyle="--",
+        marker="s",
+        markerfacecolor=surface,
+        markersize=6,
+        elinewidth=1.5,
+        label="Pauli twirl, Pauli frames",
+    )
+    ax_rate.set(
+        title=f"T1 decay vs. Pauli twirl on [[48,12,4]] (SI1000, p={P:g})",
+        ylabel="detection rate (±2σ)",
+        ylim=(0.068, 0.142),
+    )
+    ax_rate.tick_params(labelbottom=False)
+    ax_rate.legend(loc="lower center", fontsize=8.5)
+
+    ax_ratio.axhline(1.0, color=ink_2, linewidth=1.0)
+    ax_ratio.errorbar(
+        t_arr,
+        ratios,
+        yerr=[2 * e for e in ratio_errs],
+        color=aqua,
+        marker="D",
+        markeredgecolor=surface,
+        markeredgewidth=1.4,
+        markersize=6.5,
+        elinewidth=1.6,
+        label="twirl ÷ T1 decay (±2σ)",
+    )
+    ax_ratio.annotate(
+        "data in |0⟩",
+        (0, ratios[0]),
+        xytext=(12, 6),
+        textcoords="offset points",
+        fontsize=8.5,
+        color=ink_2,
+    )
+    ax_ratio.annotate(
+        "twirl = decay",
+        (3.5, 1.0),
+        xytext=(0, -13),
+        textcoords="offset points",
+        ha="center",
+        fontsize=8.5,
+        color=ink_2,
+    )
+    ax_ratio.set(
+        xlabel="detector time slice",
+        ylabel="twirl ÷ T1 decay",
+        xticks=t_arr,
+        ylim=(0.965, 1.100),
+    )
+    ax_ratio.set_xticklabels(["t=0\n(init Z)", "t=1", "t=2", "t=3", "t=4\n(final Z)"], fontsize=9)
+
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    fig.savefig(path, bbox_inches="tight")
+    plt.close(fig)
+
+
+# =============================================================================
 # MAIN
 # =============================================================================
 
 
-def main():
+def main(plot_path: str | None = None):
     print("=" * 86)
     print("  Directional codes: the rotated N2E3N2 code [[48,12,4]] with iSWAP gates")
     print("=" * 86)
@@ -397,6 +702,14 @@ def main():
 
     print(f"\n{'=' * 86}")
 
+    out_plot = plot_path or os.environ.get("DIRECTIONAL_CODE_PLOT")
+    if out_plot:
+        save_figure(out_plot, noisy, d_dets, t_dets)
+
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[1])
+    parser.add_argument(
+        "--plot", help="optional path to save a summary figure (requires matplotlib)"
+    )
+    main(plot_path=parser.parse_args().plot)

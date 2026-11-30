@@ -15,6 +15,7 @@ The build also runs the example scripts, which need the ``examples`` extra.
 import base64
 import hashlib
 import json
+import os
 import pathlib
 import shutil
 import subprocess
@@ -86,6 +87,12 @@ def _save_notebook_figures():
 EXAMPLE_TIMEOUT = 300
 
 
+# Example scripts that also emit a figure into docs/_generated/ when run by the build.
+EXAMPLE_FIGURES = {
+    "example_directional_code": ("DIRECTIONAL_CODE_PLOT", "directional_code.png"),
+}
+
+
 def _run_examples():
     package = b"".join(
         path.read_bytes() for path in sorted((ROOT / "src" / "deltakit_maestro").glob("*.py"))
@@ -96,15 +103,26 @@ def _run_examples():
     for script in sorted(EXAMPLES.glob("example_*.py")):
         output = GENERATED / f"{script.stem}.txt"
         stamp = GENERATED / f"{script.stem}.sha256"
+        fig_spec = EXAMPLE_FIGURES.get(script.stem)
+        fig_path = GENERATED / fig_spec[1] if fig_spec else None
         key = hashlib.sha256(script.read_bytes() + package + versions.encode()).hexdigest()
-        if output.exists() and stamp.exists() and stamp.read_text() == key:
+        if (
+            output.exists()
+            and stamp.exists()
+            and stamp.read_text() == key
+            and (fig_path is None or fig_path.exists())
+        ):
             continue
         print(f"running examples/{script.name}", flush=True)
+        env = dict(os.environ)
+        if fig_spec and fig_path is not None:
+            env[fig_spec[0]] = str(fig_path)
         try:
             run = subprocess.run(
                 [sys.executable, "-u", str(script)],
                 check=False,  # A failure is reported below, with the script's output.
                 cwd=ROOT,
+                env=env,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 text=True,
@@ -120,6 +138,8 @@ def _run_examples():
                 f"examples/{script.name} failed with exit code {run.returncode}:\n"
                 f"{run.stdout[-3000:]}"
             )
+        if fig_path is not None and not fig_path.exists():
+            raise RuntimeError(f"examples/{script.name} did not write expected figure {fig_path}")
         output.write_text(run.stdout)
         stamp.write_text(key)
 
