@@ -3,6 +3,7 @@
 
 import maestro
 import numpy as np
+import pymatching
 import pytest
 import sinter
 import stim
@@ -14,6 +15,28 @@ from deltakit_maestro.maestro_backend import SINTER_DECODER, _noise_model_for_ta
 
 STABILIZER = maestro.SimulationType.Stabilizer
 MPS = maestro.SimulationType.MatrixProductState
+STATEVECTOR = maestro.SimulationType.Statevector
+EXTENDED = maestro.SimulationType.ExtendedStabilizer
+
+
+class _CustomPyMatchingDecoder(sinter.Decoder):
+    """Minimal picklable ``sinter.Decoder`` implementing ``compile_decoder_for_dem``."""
+
+    def compile_decoder_for_dem(self, *, dem: stim.DetectorErrorModel) -> sinter.CompiledDecoder:
+        return _CompiledCustomDecoder(dem)
+
+
+class _CompiledCustomDecoder(sinter.CompiledDecoder):
+    def __init__(self, dem: stim.DetectorErrorModel):
+        self._num_detectors = dem.num_detectors
+        self._matcher = pymatching.Matching.from_detector_error_model(dem)
+
+    def decode_shots_bit_packed(self, *, bit_packed_detection_event_data: np.ndarray) -> np.ndarray:
+        dets = np.unpackbits(
+            bit_packed_detection_event_data, axis=1, count=self._num_detectors, bitorder="little"
+        )
+        predicted = self._matcher.decode_batch(dets)
+        return np.packbits(predicted.astype(np.uint8), axis=1, bitorder="little")
 
 
 def assert_detection_rates_match(dets, reference):
@@ -403,6 +426,7 @@ def test_t1_noise_in_as_sinter_task_and_simulation(si1000):
         (maestro.SimulationType.Statevector, {}),
         (maestro.SimulationType.DensityMatrix, {}),
         (maestro.SimulationType.TensorNetwork, {}),  # a sampled reset
+        (maestro.SimulationType.ExtendedStabilizer, {}),  # a sampled reset
     ],
 )
 def test_t1_dem_matches_what_maestro_simulates(simulation_type, noise):
@@ -513,3 +537,175 @@ def test_seed_reproducibility(si1000):
     np.testing.assert_array_equal(result1.observable_flips, result2.observable_flips)
     assert not np.array_equal(result1.measurements, result3.measurements)
     assert not np.array_equal(result1.detection_events, result3.detection_events)
+
+
+@pytest.mark.parametrize(
+    "noise_type, noise, simulation_type, extra",
+    [
+        ("pauli", {"t1": 0.02}, None, {}),
+        ("coherent", {}, None, {}),
+        ("full", {"coherent": 0.01}, EXTENDED, {"extended_stabilizer_amplitude_tolerance": 1e-3}),
+    ],
+)
+def test_seed_reproducibility_non_pauli(noise_type, noise, simulation_type, extra):
+    """Seeded sampling is deterministic across shot-by-shot T1, MPS, and ExtendedStabilizer."""
+    circuit = stim.Circuit.generated(
+        "repetition_code:memory", distance=3, rounds=3, after_clifford_depolarization=0.02
+    )
+    backend = MaestroBackend(simulation_type=simulation_type, **extra)
+    r1 = backend.simulate(circuit, 60, noise_type, seed=42, **noise)
+    r2 = backend.simulate(circuit, 60, noise_type, seed=42, **noise)
+    r3 = backend.simulate(circuit, 60, noise_type, seed=43, **noise)
+    assert r1.detection_events.any()
+    np.testing.assert_array_equal(r1.measurements, r2.measurements)
+    np.testing.assert_array_equal(r1.detection_events, r2.detection_events)
+    np.testing.assert_array_equal(r1.observable_flips, r2.observable_flips)
+    assert not np.array_equal(r1.measurements, r3.measurements)
+
+
+def test_coherent_and_full_mps_match_exact_statevector_and_exceed_twirl():
+    """MPS agrees with exact Statevector under coherent/full noise and exceeds the Pauli twirl."""
+    circuit = stim.Circuit.generated(
+        "repetition_code:memory", distance=3, rounds=3, after_clifford_depolarization=0.03
+    )
+    mps = MaestroBackend(simulation_type=MPS, max_bond_dimension=32)
+    sv = MaestroBackend(simulation_type=STATEVECTOR)
+
+    for noise_type, kw in (("coherent", {}), ("full", {"coherent": 0.02})):
+        mps_dets = mps.simulate(circuit, 3000, noise_type, seed=1, **kw).detection_events
+        sv_dets = sv.simulate(circuit, 3000, noise_type, seed=2, **kw).detection_events
+        assert_detection_rates_match(mps_dets, sv_dets)
+        if noise_type == "coherent":
+            twirl = mps.twirled_circuit(circuit, "coherent")
+            twirl_dets = twirl.compile_detector_sampler(seed=3).sample(40_000)
+            per_shot = mps_dets.mean(axis=1)
+            se = per_shot.std(ddof=1) / np.sqrt(len(per_shot))
+            assert (per_shot.mean() - twirl_dets.mean()) / se > 5.0
+
+
+def test_extended_stabilizer_matches_statevector_and_pruning_tolerance():
+    """ExtendedStabilizer agrees with Statevector at tight tolerance and prunes at loose tolerance."""
+    circuit = stim.Circuit.generated(
+        "repetition_code:memory", distance=3, rounds=3, after_clifford_depolarization=0.01
+    )
+    sv = MaestroBackend(simulation_type=STATEVECTOR)
+    tight = MaestroBackend(simulation_type=EXTENDED, extended_stabilizer_amplitude_tolerance=1e-3)
+    # sin(ε/2) = sqrt(0.01) = 0.1 < 0.2, so tol=0.2 prunes every single-error coherent branch.
+    loose = MaestroBackend(simulation_type=EXTENDED, extended_stabilizer_amplitude_tolerance=0.2)
+
+    sv_dets = sv.simulate(circuit, 2000, "coherent", seed=1).detection_events
+    tight_dets = tight.simulate(circuit, 2000, "coherent", seed=2).detection_events
+    loose_dets = loose.simulate(circuit, 200, "coherent", seed=3).detection_events
+
+    assert_detection_rates_match(tight_dets, sv_dets)
+    assert not loose_dets.any()
+
+
+def test_sinter_collect_non_pauli_tasks_and_custom_decoder():
+    """T1, coherent MPS, and ExtendedStabilizer tasks run through sinter.collect with custom decoders."""
+    circuit = stim.Circuit.generated(
+        "repetition_code:memory", distance=3, rounds=3, after_clifford_depolarization=0.02
+    )
+    decoder = _CustomPyMatchingDecoder()
+
+    # Direct compile_sampler with a custom sinter.Decoder object.
+    direct = MaestroBackend().compile_sampler(circuit, "coherent", decoder=decoder, seed=1)
+    direct_stats = direct.sample(100)
+    assert direct_stats.shots == 100
+
+    # Multi-worker sinter.collect for T1 and coherent MPS tasks.
+    default_backend = MaestroBackend()
+    stats = sinter.collect(
+        num_workers=2,
+        tasks=[
+            default_backend.as_sinter_task(circuit, t1=0.01, json_metadata={"mode": "t1"}),
+            default_backend.as_sinter_task(
+                circuit, noise_type="coherent", json_metadata={"mode": "coherent"}
+            ),
+        ],
+        custom_decoders=default_backend.sinter_decoders(decoder=decoder),
+        max_shots=200,
+        max_batch_size=100,
+    )
+    by_mode = {s.json_metadata["mode"]: s for s in stats}
+    assert set(by_mode) == {"t1", "coherent"}
+    for s in by_mode.values():
+        assert s.shots == 200 and 0 <= s.errors < 200
+
+    # Multi-worker sinter.collect for pruned ExtendedStabilizer.
+    ext_backend = MaestroBackend(
+        simulation_type=EXTENDED, extended_stabilizer_amplitude_tolerance=1e-3
+    )
+    ext_stats = sinter.collect(
+        num_workers=2,
+        tasks=[
+            ext_backend.as_sinter_task(
+                circuit, noise_type="full", coherent=0.005, json_metadata={"mode": "extended"}
+            )
+        ],
+        custom_decoders=ext_backend.sinter_decoders(decoder=decoder),
+        max_shots=200,
+        max_batch_size=100,
+    )
+    assert len(ext_stats) == 1
+    assert ext_stats[0].shots == 200 and 0 <= ext_stats[0].errors < 200
+
+
+@pytest.mark.parametrize(
+    "gate, prep, meas, noise_kw",
+    [
+        # Two-qubit Clifford families supported from Maestro 0.3.16
+        ("ISWAP", "R 0 1", "M 0 1", {"p_2q": 0.2}),
+        ("ISWAP_DAG", "R 0 1", "M 0 1", {"p_2q": 0.2}),
+        ("CXSWAP", "R 0 1", "M 0 1", {"p_2q": 0.2}),
+        ("CZSWAP", "R 0 1", "M 0 1", {"p_2q": 0.2}),
+        ("SWAPCX", "R 0 1", "M 0 1", {"p_2q": 0.2}),
+        ("SQRT_XX", "RX 0 1", "MX 0 1", {"p_2q": 0.2}),
+        ("SQRT_XX_DAG", "RX 0 1", "MX 0 1", {"p_2q": 0.2}),
+        ("SQRT_YY", "RY 0 1", "MY 0 1", {"p_2q": 0.2}),
+        ("SQRT_YY_DAG", "RY 0 1", "MY 0 1", {"p_2q": 0.2}),
+        ("SQRT_ZZ", "R 0 1", "M 0 1", {"p_2q": 0.2}),
+        ("SQRT_ZZ_DAG", "R 0 1", "M 0 1", {"p_2q": 0.2}),
+        ("XCX", "RX 0 1", "MX 0 1", {"p_2q": 0.2}),
+        ("XCY", "RX 0\nRY 1", "MX 0\nMY 1", {"p_2q": 0.2}),
+        ("XCZ", "RX 0\nR 1", "MX 0\nM 1", {"p_2q": 0.2}),
+        ("YCX", "RY 0\nRX 1", "MY 0\nMX 1", {"p_2q": 0.2}),
+        ("YCY", "RY 0 1", "MY 0 1", {"p_2q": 0.2}),
+        ("YCZ", "RY 0\nR 1", "MY 0\nM 1", {"p_2q": 0.2}),
+        ("II", "R 0 1", "M 0 1", {"p_2q": 0.2}),
+        # One-qubit Clifford families and idle
+        ("C_XYZ", "R 0", "MX 0", {"p_1q": 0.2}),
+        ("C_ZYX", "R 0", "MY 0", {"p_1q": 0.2}),
+        ("H_XY", "R 0", "M 0", {"p_1q": 0.2}),
+        ("H_YZ", "RX 0", "MX 0", {"p_1q": 0.2}),
+        ("I", "R 0", "M 0", {"p_1q": 0.2}),
+    ],
+)
+def test_extended_clifford_gates_noiseless_and_single_gate_noise(gate, prep, meas, noise_kw):
+    """Every supported Clifford gate runs accurately and takes NoiseModel noise once (none on I/II)."""
+    backend = MaestroBackend()
+    arity = 2 if stim.gate_data(gate).is_two_qubit_gate else 1
+    qubits = "0 1" if arity == 2 else "0"
+
+    # 1. Noiseless round-trip with gate inverse on a non-trivial superposition state.
+    inv = stim.Tableau.from_named_gate(gate).inverse().to_circuit()
+    check = (
+        stim.Circuit(f"R {qubits}\nH 0\n{gate} {qubits}\n") + inv + stim.Circuit(f"H 0\nM {qubits}")
+    )
+    assert not backend.simulate(check, 20, noise_type="none", seed=1).measurements.any()
+
+    # 2. Eigenstate-measurement circuit: deterministic noiselessly, and NoiseModel matches one twirl.
+    circuit = stim.Circuit(f"{prep}\n{gate} {qubits}\n{meas}")
+    clean_maestro = backend.simulate(circuit, 20, noise_type="none", seed=1).measurements
+    clean_stim = circuit.compile_sampler(seed=1).sample(20)
+    np.testing.assert_array_equal(clean_maestro.astype(bool), clean_stim)
+
+    noisy_maestro = backend.simulate(circuit, 4000, seed=1, **noise_kw).measurements
+    twirled = backend.twirled_circuit(circuit, **noise_kw)
+    noisy_twirl = twirled.compile_sampler(seed=2).sample(40_000)
+    if gate in ("I", "II"):
+        np.testing.assert_array_equal(
+            noisy_maestro.astype(bool), clean_maestro.astype(bool)[:1].repeat(4000, axis=0)
+        )
+    else:
+        assert_detection_rates_match(noisy_maestro.astype(float), noisy_twirl.astype(float))

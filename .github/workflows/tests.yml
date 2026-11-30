@@ -39,6 +39,24 @@ jobs:
       - name: Test
         run: pytest -v
 
+  macos:
+    name: macOS (Python 3.12)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: astral-sh/setup-uv@v4
+
+      - name: Install
+        run: uv pip install --system -e ".[test,examples]"
+
+      - name: Test
+        run: pytest -v
+
   # The job above gets the latest Deltakit. This one pins each Deltakit release
   # the docs say is tested to the subpackages it was released with: the
   # metapackages before 0.10 only set their minimums, so `deltakit==0.8.0` alone
