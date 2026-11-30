@@ -15,19 +15,25 @@ decoded by PyMatching with the twirl's detector error model.
 ``surface``
     The rotated d=3 surface code (3 rounds) against noise strength, with
     thousands of logical errors a point.
+``fitted``
+    Is coherent noise a stronger Pauli twirl? For each point of the two parts
+    above (it reads their results), raise the twirl's coherent rate until it
+    fires as many detection events as coherent noise did, sample it on Stim,
+    and compare its logical error rate with coherent noise's, decoded alike.
 
 Each point samples until it has ``TARGET_ERRORS`` logical errors or reaches its
 shot cap. A sampler spreads its shots over only part of a large machine, so
 the MPS shots run in ``WORKERS`` processes at once (default: cores / 8).
 The strongest point of each part also runs at χ=64, to check χ=32.
 
-    python benchmarks/coherent.py                 # both parts
+    python benchmarks/coherent.py                 # every part
     python benchmarks/coherent.py surface         # one
+    WORKERS=12 python benchmarks/coherent.py fitted   # Stim only: use every core
 
 Writes benchmarks/results/coherent_<part>.json.
 """
 
-from common import repetition_code, save, surface_code, z_score
+from common import load, repetition_code, save, surface_code, z_score
 
 # isort: split
 import argparse
@@ -288,7 +294,185 @@ def part_surface(pool):
     save("coherent_surface", records, **meta, chi_check={"p": p, **check}, complete=True)
 
 
-PARTS = {"repetition": part_repetition, "surface": part_surface}
+# -----------------------------------------------------------------------------
+# fitted: is coherent noise a stronger Pauli twirl?
+# -----------------------------------------------------------------------------
+
+# The coherent points with enough logical errors to fit Λ from (the p=0.005
+# repetition codes past d=9 have fewer than 30).
+FITTED_POINTS = (
+    [("surface", 3, p) for p in SURFACE_P]
+    + [("repetition", d, 0.01) for d in REPETITION_D]
+    + [("repetition", d, 0.005) for d in (3, 5, 7, 9)]
+)
+FITTED_TARGET = 20_000
+FITTED_CAP = 200_000_000
+
+
+def mean_detection_rate(circuit: stim.Circuit) -> float:
+    """The exact mean detector firing probability of a Pauli circuit, from its error model.
+
+    The model's error mechanisms are independent, so a detector fires with
+    probability (1 - Π(1 - 2p)) / 2 over the mechanisms that flip it.
+    """
+    survive = np.ones(circuit.num_detectors)
+    for inst in circuit.detector_error_model(decompose_errors=False).flattened():
+        if inst.type == "error":
+            p = inst.args_copy()[0]
+            for t in inst.targets_copy():
+                if t.is_relative_detector_id():
+                    survive[t.val] *= 1 - 2 * p
+    return float(np.mean((1 - survive) / 2))
+
+
+def fitted_scale(circuit: stim.Circuit, p: float, rate: float) -> float:
+    """The factor on the twirl's coherent rate that gives it a mean detection rate of ``rate``."""
+    backend = MaestroBackend()
+    lo, hi = 0.5, 4.0
+    for _ in range(40):
+        mid = (lo + hi) / 2
+        twirl = backend.twirled_circuit(circuit, noise_type="coherent", coherent=mid * p)
+        lo, hi = (mid, hi) if mean_detection_rate(twirl) < rate else (lo, mid)
+    return (lo + hi) / 2
+
+
+def fitted_chunk(twirl_text: str, dem_texts: tuple[str, str], shots: int, seed: int) -> dict:
+    """``shots`` shots of a Pauli circuit on Stim, decoded with each of two DEMs."""
+    sampler = stim.Circuit(twirl_text).compile_detector_sampler(seed=seed)
+    dets, obs = sampler.sample(shots, separate_observables=True)
+    nominal = counts(dets, obs, stim.DetectorErrorModel(dem_texts[0]))
+    own = pymatching.Matching.from_detector_error_model(stim.DetectorErrorModel(dem_texts[1]))
+    return nominal | {"own_errors": int(np.any(own.decode_batch(dets) != obs, axis=1).sum())}
+
+
+def suppression(rows: list[dict], lep, errors) -> tuple[float, float]:
+    """Λ, the factor the LEP falls by per +2 in distance: ln LEP against d/2, weighted by errors."""
+    x = np.array([r["d"] / 2 for r in rows])
+    y = np.log([lep(r) for r in rows])
+    w = np.array([errors(r) for r in rows], dtype=float)
+    design = np.vstack([np.ones_like(x), x]).T
+    cov = np.linalg.inv(design.T @ (w[:, None] * design))
+    slope = (cov @ design.T @ (w * y))[1]
+    lam = float(np.exp(-slope))
+    return lam, lam * float(np.sqrt(cov[1, 1]))
+
+
+def part_fitted(pool):
+    """Fit the twirl's coherent rate to each coherent run's detection rate, and compare LEPs.
+
+    Reads the coherent runs from ``coherent_surface.json`` and
+    ``coherent_repetition.json``. For each point, scales the twirl's coherent
+    channel until the twirl fires as many detection events as coherent noise
+    did (exactly, from its error model), samples it on Stim, and decodes it
+    with the nominal twirl's DEM, as the coherent run was, and with its own.
+    """
+    saved = {part: load(f"coherent_{part}")["results"] for part in ("surface", "repetition")}
+    records = []
+    for i, (part, d, p) in enumerate(FITTED_POINTS):
+        run = next(r for r in saved[part] if r["d"] == d and r["p"] == p)
+        circuit = (
+            surface_code(3, "SI1000", p, rounds=3)
+            if part == "surface"
+            else repetition_code(d, "SI1000", p)
+        )
+        coh = run["coherent"]
+        rate, rate_err = coh["detection_rate"], coh["detection_rate_err"]
+        scale = fitted_scale(circuit, p, rate)
+        scale_err = (
+            fitted_scale(circuit, p, rate + rate_err) - fitted_scale(circuit, p, rate - rate_err)
+        ) / 2
+        backend = MaestroBackend()
+        nominal = backend.twirled_circuit(circuit, noise_type="coherent")
+        fitted = backend.twirled_circuit(circuit, noise_type="coherent", coherent=scale * p)
+        dems = (
+            str(nominal.detector_error_model(decompose_errors=True)),
+            str(fitted.detector_error_model(decompose_errors=True)),
+        )
+        seed = SEED + 90_000_000 + 1_000_000 * i
+        chunks, index = [], 0
+        while (
+            sum(c["errors"] for c in chunks) < FITTED_TARGET
+            and sum(c["shots"] for c in chunks) < FITTED_CAP
+        ):
+            wave = [
+                pool.submit(fitted_chunk, str(fitted), dems, TWIRL_CHUNK, seed + index + j)
+                for j in range(WORKERS)
+            ]
+            index += WORKERS
+            chunks += [f.result() for f in wave]
+        sampled = merged(chunks)
+        own_errors = sum(c["own_errors"] for c in chunks)
+        # The coherent rate's own error moves the fit; carry it to the fitted LEP
+        # with the slope of ln LEP against ln(scale) between the nominal twirl and the fit.
+        twirl_lep = run["twirl"]["lep"]
+        slope = np.log(sampled["lep"] / twirl_lep) / np.log(scale)
+        fit_err = sampled["lep"] * slope * scale_err / scale
+        lep, lep_err = sampled["lep"], float(np.hypot(sampled["lep_err"], fit_err))
+        ratio = coh["lep"] / lep
+        record = {
+            "part": part,
+            "d": d,
+            "p": p,
+            "coherent_detection_rate": rate,
+            "coherent_detection_rate_err": rate_err,
+            "nominal_exact_detection_rate": mean_detection_rate(nominal),
+            "scale": scale,
+            "scale_err": scale_err,
+            "fitted_exact_detection_rate": mean_detection_rate(fitted),
+            "fitted": sampled
+            | {"lep_err_with_fit": lep_err, "lep_own_dem": own_errors / sampled["shots"]},
+            "coherent_lep": coh["lep"],
+            "coherent_lep_err": coh["lep_err"],
+            "coherent_errors": coh["errors"],
+            "twirl_lep": twirl_lep,
+            "twirl_lep_err": run["twirl"]["lep_err"],
+            "coherent_over_fitted": ratio,
+            "coherent_over_fitted_err": ratio
+            * float(np.hypot(coh["lep_err"] / coh["lep"], lep_err / lep)),
+            "z": z_score((coh["lep"], coh["lep_err"]), (lep, lep_err)),
+        }
+        records.append(record)
+        print(
+            f"{part} d={d} p={p}: scale {scale:.4f}±{scale_err:.4f}, rate coherent {rate:.5f} "
+            f"fitted {sampled['detection_rate']:.5f} (exact {record['fitted_exact_detection_rate']:.5f}) │ "
+            f"LEP coherent {coh['lep']:.5f} twirl {twirl_lep:.5f} fitted {lep:.5f} "
+            f"(own DEM {record['fitted']['lep_own_dem']:.5f}) │ coherent/fitted {ratio:.3f}±"
+            f"{record['coherent_over_fitted_err']:.3f}",
+            flush=True,
+        )
+        save(
+            "coherent_fitted", records, target_errors=FITTED_TARGET, complete=False
+        )  # Keep what's done.
+    lambdas = []
+    for p, dmax in ((0.01, max(REPETITION_D)), (0.005, 9)):
+        rows = [r for r in records if r["part"] == "repetition" and r["p"] == p and r["d"] <= dmax]
+        entry = {"p": p, "distances": [r["d"] for r in rows]}
+        entry["coherent"] = suppression(
+            rows, lambda r: r["coherent_lep"], lambda r: r["coherent_errors"]
+        )
+        entry["twirl"] = suppression(
+            [run for run in saved["repetition"] if run["p"] == p and run["d"] <= dmax],
+            lambda r: r["twirl"]["lep"],
+            lambda r: r["twirl"]["errors"],
+        )
+        entry["fitted"] = suppression(
+            rows, lambda r: r["fitted"]["lep"], lambda r: r["fitted"]["errors"]
+        )
+        lambdas.append(entry)
+        print(
+            f"Λ at p={p}: "
+            + ", ".join(
+                f"{k} {v[0]:.3f}±{v[1]:.3f}"
+                for k, v in entry.items()
+                if k in ("coherent", "twirl", "fitted")
+            )
+        )
+    save(
+        "coherent_fitted", records, target_errors=FITTED_TARGET, suppression=lambdas, complete=True
+    )
+
+
+PARTS = {"repetition": part_repetition, "surface": part_surface, "fitted": part_fitted}
 
 
 def main():

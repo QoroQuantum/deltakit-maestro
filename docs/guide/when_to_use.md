@@ -31,6 +31,11 @@ so both runs are decoded identically on the same circuit. Key findings from the
 - On repetition codes, the gap widens with distance—reaching **45% at `d=15`**.
   The Pauli twirl overstates the error-suppression factor Λ by 6–9%, making
   extrapolations to larger distances from twirled simulations optimistic.
+- A stronger twirl doesn't fix it. Fitted to fire as many detection events as
+  the coherent noise, the twirl overestimates the logical errors instead, by
+  **58% at `d=15`**, and understates Λ. No Pauli twirl with a single rate follows
+  coherent noise as the code grows (see
+  [Not a stronger Pauli twirl](../benchmarks/coherent.md#not-a-stronger-pauli-twirl)).
 
 **Coherent over-rotations.** No Clifford simulator can execute unitary
 over-rotations. Maestro's matrix product state (MPS) simulator runs them and

@@ -4,6 +4,17 @@
 
 Documentation only: the package is the same as 0.2.0.
 
+- The coherent noise benchmarks gain a section, "Not a stronger Pauli twirl",
+  and `benchmarks/coherent.py` a `fitted` part behind it. The page said that,
+  round by round, coherent noise acts like Pauli noise a few percent stronger,
+  whose excess compounds with distance. It doesn't: a twirl strengthened until
+  it fires as many detection events as coherent noise gives more logical errors
+  than coherent noise, at every point, and by more the larger the code. Coherent
+  noise has 93–95% of its logical errors on the rotated d=3 code and 63% on the
+  d=15 repetition code, and the fitted twirl's Λ is below coherent noise's where
+  the nominal twirl's is above it. Decoding the fitted twirl with its own
+  detector error model doesn't close the gap. The README and the When to use
+  page say so.
 - The matrix product state benchmarks ran again on the Maestro 0.3.16 release,
   and one result changed. With Pauli noise, coherent noise and `T1` decay
   together on the rotated d=3 code (SI1000(0.005), `t1=0.005`), 0.3.16 agrees

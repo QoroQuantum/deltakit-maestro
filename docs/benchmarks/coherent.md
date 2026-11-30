@@ -24,8 +24,13 @@ noise](../guide/coherent_noise.md)).
 
 In short: the twirl underestimates the logical error rate by 17–40% on the
 rotated d=3 surface code, most at the weakest noise. On repetition codes the
-gap grows with distance, to 45% at d=15, because the twirl overstates how fast
-the logical error rate falls as the code grows.
+gap grows with distance, to 45% at d=15: the twirl overstates how fast the
+logical error rate falls as the code grows. A stronger twirl doesn't fix it.
+Fitted to fire as many detection events as coherent noise, the twirl
+overestimates the logical error rate instead, and that gap grows with distance
+too: coherent noise has 5–7% fewer logical errors than the fitted twirl on the
+surface code, and 37% fewer at d=15 (see [Not a stronger Pauli
+twirl](#not-a-stronger-pauli-twirl)).
 
 ## The rotated d=3 surface code
 
@@ -77,22 +82,68 @@ repetition codes against distance, where detection events stay flat and the
 logical error rate rises.
 ```
 
-The detection-event excess stays nearly constant across distance—6–7% at
-`p=0.01` and ~8% at `p=0.005`—meaning that round by round, coherent noise acts
-like Pauli noise that is several percent stronger. Because a logical error
-requires roughly `(d + 1) / 2` faults, that per-round excess compounds as `d`
-grows. Fitting the logical error rate against distance gives the
-error-suppression factor Λ (the factor by which LEP drops for each `+2` step in
-distance):
+The detection-event excess stays nearly flat across distance, 6–7% at `p=0.01`
+and about 8% at `p=0.005`, while the logical error excess grows. Fitting the
+logical error rate against distance gives the error-suppression factor Λ, the
+factor the LEP falls by for each `+2` in distance (a fit of ln LEP against
+`d/2`, weighted by the logical errors counted):
 
-| p | Distances | Λ, coherent | Λ, twirl | Twirl ÷ coherent |
+| p | Distances | Λ, coherent | Λ, twirl | Λ, fitted twirl |
 |---:|:---|---:|---:|---:|
-| 0.01 | 3 to 15 | 1.622 ± 0.007 | 1.717 ± 0.001 | 1.06 |
-| 0.005 | 3 to 9 | 3.37 ± 0.06 | 3.66 ± 0.004 | 1.09 |
+| 0.01 | 3 to 15 | 1.622 ± 0.007 | 1.717 ± 0.001 | 1.535 ± 0.001 |
+| 0.005 | 3 to 9 | 3.37 ± 0.06 | 3.66 ± 0.004 | 3.18 ± 0.01 |
 
-The twirl overstates Λ by about the detection-event excess, so a projection of
-the logical error rate to larger codes from twirled simulations is optimistic,
-and more so the further it reaches.
+The twirl overstates Λ by 6–9%, so a projection of the logical error rate to
+larger codes from twirled simulations is optimistic, and more so the further it
+reaches. The fitted twirl, below, understates it.
+
+## Not a stronger Pauli twirl
+
+A flat detection-event excess and a growing logical error excess suggest that
+coherent noise acts like Pauli noise a few percent stronger, whose excess
+compounds over the `(d + 1) / 2` faults a logical error needs. It doesn't. Raise
+the twirl's coherent rate until the twirl fires exactly as many detection events
+as coherent noise did (computed from its detector error model; the rate goes up
+by a factor of 1.41 to 1.70), sample it on Stim, and decode it with the same
+detector error model as coherent noise:
+
+```python
+fitted = backend.twirled_circuit(noisy, noise_type='coherent', coherent=scale * p)
+```
+
+| Code | p | Rate × | LEP, coherent | Twirl | Fitted twirl | Coherent ÷ fitted |
+|:---|---:|---:|---:|---:|---:|---:|
+| rotated d=3 | 0.002 | 1.70 | 0.0243 | 0.0174 | 0.0260 | 0.935 ± 0.008 |
+| rotated d=3 | 0.003 | 1.69 | 0.0488 | 0.0363 | 0.0526 | 0.926 ± 0.006 |
+| rotated d=3 | 0.005 | 1.68 | 0.1126 | 0.0875 | 0.1211 | 0.929 ± 0.004 |
+| rotated d=3 | 0.007 | 1.67 | 0.1813 | 0.1465 | 0.1934 | 0.937 ± 0.003 |
+| rotated d=3 | 0.01 | 1.66 | 0.2732 | 0.2330 | 0.2890 | 0.945 ± 0.002 |
+| repetition d=3 | 0.01 | 1.58 | 0.0428 | 0.0416 | 0.0495 | 0.86 ± 0.01 |
+| repetition d=5 | 0.01 | 1.51 | 0.0265 | 0.0244 | 0.0333 | 0.79 ± 0.01 |
+| repetition d=7 | 0.01 | 1.48 | 0.0161 | 0.0141 | 0.0215 | 0.75 ± 0.01 |
+| repetition d=9 | 0.01 | 1.45 | 0.0100 | 0.0081 | 0.0137 | 0.73 ± 0.02 |
+| repetition d=11 | 0.01 | 1.44 | 0.0063 | 0.0048 | 0.0090 | 0.70 ± 0.03 |
+| repetition d=13 | 0.01 | 1.43 | 0.0038 | 0.0028 | 0.0059 | 0.65 ± 0.03 |
+| repetition d=15 | 0.01 | 1.41 | 0.0024 | 0.0017 | 0.0038 | **0.63 ± 0.03** |
+| repetition d=3 | 0.005 | 1.57 | 0.0116 | 0.0113 | 0.0137 | 0.85 ± 0.01 |
+| repetition d=5 | 0.005 | 1.51 | 0.0035 | 0.0032 | 0.0045 | 0.78 ± 0.02 |
+| repetition d=7 | 0.005 | 1.50 | 0.00104 | 0.00083 | 0.00139 | 0.75 ± 0.04 |
+| repetition d=9 | 0.005 | 1.48 | 0.00029 | 0.00021 | 0.00042 | 0.70 ± 0.07 |
+
+The fitted twirl fires as many detection events as coherent noise but makes
+more logical errors, at every point, and by more the larger the code: coherent
+noise has 93–95% of its logical errors on the surface code, and 63% on the d=15
+repetition code. Each fitted twirl ran until 20,000 logical errors; the ratios'
+errors include both runs' sampling error and the error of the coherent detection
+rate the fit matches. Decoding the fitted twirl with its own detector error model,
+as a study of that model would, lowers its logical error rate by at most 6.5%,
+and coherent noise still has 68–95% as many logical errors.
+
+So no Pauli twirl with one rate follows coherent noise as the code grows: at
+the nominal rate it is optimistic, fitted to the detection events it is
+pessimistic, and both drift further from coherent noise with distance.
+Neither stands in for the coherent simulation when projecting to larger
+codes.
 
 ## Checking χ
 
@@ -111,9 +162,12 @@ circuits (see [Matrix product state](mps.md#coherent-noise-and-t1-decay-against-
 
 On a Google Cloud `n2d-highcpu-128` (AMD EPYC 7B13, 128 threads), with
 Maestro 0.3.15 and otherwise the same software as the other pages. Maestro
-0.3.16 converges in χ the same way for coherent noise alone (see [Matrix product
-state](mps.md#bond-dimension-converging-to-the-exact-result)). A sampler doesn't use a machine that size by
-itself, so `coherent.py` runs 120 single-threaded processes
-(`OMP_NUM_THREADS=1`), each sampling its own seeded chunk of shots, and merges
-their counts. Only accuracy is reported here, so the machine doesn't matter to
-the results. The whole run took about 2½ hours.
+0.3.16 converges in χ the same way for coherent noise alone (see [Matrix
+product state](mps.md#bond-dimension-converging-to-the-exact-result)). A sampler
+doesn't use a machine that size by itself, so `coherent.py` runs 120
+single-threaded processes (`OMP_NUM_THREADS=1`), each sampling its own seeded
+chunk of shots, and merges their counts. Only accuracy is reported here, so the
+machine doesn't matter to the results. The whole run took about 2½ hours.
+
+The fitted twirl (`coherent.py fitted`) runs only Stim, from the coherent runs'
+saved results; it took 25 minutes on a 12-core laptop.

@@ -23,8 +23,11 @@ same DEM, you can directly measure what the Pauli approximation misses:
 - On the rotated `d=3` surface code, coherent over-rotations produce **17–40% more
   logical errors** than their Pauli twirl.
 - On repetition codes, the gap grows with code distance—reaching **45% more logical
-  errors** at `d=15`—because the Pauli twirl overstates the error-suppression factor
-  (see [Benchmarks](https://qoroquantum.github.io/deltakit-maestro/benchmarks/coherent.html)).
+  errors** at `d=15`—because the Pauli twirl overstates the error-suppression factor.
+- A stronger twirl doesn't fix it: fitted to fire as many detection events as the
+  coherent noise, it overestimates the logical errors instead, by **58% at `d=15`**.
+  No Pauli twirl with a single rate follows coherent noise as the code grows (see
+  [Benchmarks](https://qoroquantum.github.io/deltakit-maestro/benchmarks/coherent.html)).
 
 ## When to use it
 

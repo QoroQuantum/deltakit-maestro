@@ -545,6 +545,56 @@ def qldpc_decoders(data: dict):
     )
 
 
+def coherent_fitted(data: dict):
+    """Coherent noise against a twirl fitted to its detection rate."""
+    environment(data)
+    rows = []
+    for r in data["results"]:
+        f = r["fitted"]
+        lep = lambda x: f"{x:.2e}" if x < 1e-3 else f"{x:.4f}"
+        rows.append(
+            [
+                "rotated d=3" if r["part"] == "surface" else f"repetition d={r['d']}",
+                f"{r['p']:g}",
+                pm(r["scale"], r["scale_err"], 3),
+                f"{r['coherent_detection_rate']:.4f}",
+                f"{f['detection_rate']:.4f}",
+                lep(r["coherent_lep"]),
+                lep(r["twirl_lep"]),
+                lep(f["lep"]),
+                lep(f["lep_own_dem"]),
+                pm(r["coherent_over_fitted"], r["coherent_over_fitted_err"], 2),
+                f"{r['z']:+.1f}",
+                f"{f['errors']:,} in {f['shots']:,}",
+            ]
+        )
+    table(
+        [
+            "Code",
+            "p",
+            "Scale",
+            "Detection rate, coherent",
+            "Fitted",
+            "LEP, coherent",
+            "Twirl",
+            "Fitted",
+            "Fitted, own DEM",
+            "Coherent ÷ fitted",
+            "z",
+            "Fitted errors",
+        ],
+        rows,
+    )
+    for e in data.get("suppression", []):
+        print(
+            f"Λ at p={e['p']:g}, d={e['distances'][0]} to {e['distances'][-1]}: "
+            + ", ".join(
+                f"{k} {e[k][0]:.3f} ± {e[k][1]:.3f}" for k in ("coherent", "twirl", "fitted")
+            )
+        )
+    print()
+
+
 def main():
     for name, fn in (
         ("stabilizer_speed", stabilizer_speed),
@@ -556,6 +606,7 @@ def main():
         ("mps_scaling", mps_scaling),
         ("coherent_surface", coherent),
         ("coherent_repetition", coherent),
+        ("coherent_fitted", coherent_fitted),
         ("extended_exact", extended_exact),
         ("extended_surface", extended_twirl),
         ("extended_qldpc", extended_twirl),
