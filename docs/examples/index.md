@@ -110,12 +110,12 @@ paper.
 :link: directional_code
 :link-type: doc
 
-**Goal:** Run a qLDPC code for square grids, built from its paper, with `T1` decay.
+**Goal:** Run a 96-qubit square-grid qLDPC code with coherent drift on `ExtendedStabilizer`.
 
 - The `[[48,12,4]]` N2E3N2 code on 96 qubits, compiled to iSWAP with Deltakit's SI1000 noise
-- `T1` decay shot by shot against its Pauli twirl, decoded alike with BP-OSD
+- Coherent flux-phase drift (`Rz`) against its exact Pauli twirl, decoded alike with BP-OSD
 
-~75 s · `examples/example_directional_code.py`
+~65 s · `examples/example_directional_code.py`
 :::
 
 ::::

@@ -24,9 +24,16 @@ Maestro:
        single-qubit Cliffords, and Deltakit's SI1000 noise added.
     3. Pauli noise on Maestro's Pauli frames, against Stim as a correctness
        check.
-    4. T1 decay, which isn't a Pauli channel, shot by shot on Maestro's
-       stabilizer, against its Pauli twirl. Both are decoded with BP-OSD from
-       ``ldpc`` against the twirl's detector error model.
+    4. Coherent flux-phase drift (``Rz(theta)``) on two miscalibrated grid sites,
+       run on Maestro's pruned ``ExtendedStabilizer`` (96 qubits on a twisted
+       torus, past statevector and 1D MPS limits) against its exact single-gate
+       Pauli twirl, decoded alike with BP-OSD from ``ldpc``. Both models have the
+       exact same per-gate infidelity ``sin^2(theta/2)`` (what single-gate
+       Randomized Benchmarking extracts), yet Pauli noise adds probabilities
+       (``p + p = 2p``) while coherent drift adds amplitudes across consecutive
+       Z-commuting ``S_DAG`` and ``ISWAP`` gates (giving roughly ``4p``) — so
+       without hardware Randomized Compiling, any Pauli model calibrated from
+       per-gate fidelities underpredicts both detections and logical failures.
 
 Deltakit enters only for the noise: its ``QPU.compile_circuit`` to an ISWAP gate
 set (Deltakit 0.10.2) gave this circuit non-deterministic detectors, so the
@@ -51,13 +58,17 @@ from deltakit.explorer.qpu import QPU, NativeGateSetAndTimes, SI1000Noise
 # isort: split
 import argparse
 import itertools
+import math
 import os
 from collections import Counter
 
+import maestro
 import numpy as np
 import scipy.sparse
+import sinter
 import stim
 from ldpc import BpOsdDecoder
+from maestro.sinter import MaestroCompiledSampler
 
 from deltakit_maestro import MaestroBackend, to_stim
 
@@ -67,14 +78,18 @@ from deltakit_maestro import MaestroBackend, to_stim
 
 ALPHA, BETA, D = 2, 3, 4  # the rotated N2E3N2 code of distance 4: [[48,12,4]]
 ROUNDS = D
-P = 0.001  # SI1000 noise strength
-# T1 decay probability after every gate, one- or two-qubit. The iSWAP circuit has
-# four gates a layer, so gamma = p would about double SI1000's detection rate.
-T1 = P / 2
+P = 0.0004  # SI1000 Pauli background strength across all 96 qubits
+# Two miscalibrated physical grid sites with coherent dynamical Z-phase drift Rz(theta)
+# after every gate touching them ((5, 12) lies on the highlighted N2E3N2 walk).
+HOT_COORDS = ((1, 4), (5, 12))
+RZ_THETA = 0.28  # ~16 deg; single-gate twirl probability sin^2(theta/2) ~= 0.0195
+TOLERANCE = 1e-3  # ExtendedStabilizer amplitude pruning tolerance
+TOLERANCE_CHECK = 3e-4  # tighter tolerance spot-check
 SHOTS_PAULI = 100_000  # Pauli frames and Stim are fast
-SHOTS_DECAY = 3_000  # T1 decay runs shot by shot, ~11 ms a shot here
-SHOTS_TWIRL = 100_000  # its twirl runs on Pauli frames
-SHOTS_DECODED = 1_000  # per arm; BP-OSD takes ~10-20 ms a shot here
+SHOTS_COHERENT = 1_500  # ExtendedStabilizer on 96 qubits, ~19 ms a shot here
+SHOTS_CHECK = 300  # spot-check at TOLERANCE_CHECK
+SHOTS_TWIRL = 100_000  # exact single-gate Pauli twirl on Pauli frames
+SHOTS_DECODED = 1_500  # per arm; BP-OSD takes ~10-15 ms a shot here
 SEED = 1
 
 # CXSWAP a b = H b; S_DAG a b; ISWAP a b; H a  and  CZSWAP a b = S_DAG a b; ISWAP a b
@@ -271,6 +286,82 @@ def with_si1000(circuit: stim.Circuit, p: float) -> stim.Circuit:
 
 
 # =============================================================================
+# COHERENT FLUX-PHASE DRIFT & ITS EXACT PAULI TWIRL
+# =============================================================================
+
+
+def qubits_at(circuit: stim.Circuit, coords_xy: tuple[tuple[int, int], ...]) -> list[int]:
+    """Map ``(x, y)`` lattice coordinates to their Stim qubit indices."""
+    by_xy = {
+        tuple(int(v) for v in xy): q for q, xy in circuit.get_final_qubit_coordinates().items()
+    }
+    return [by_xy[xy] for xy in coords_xy]
+
+
+def coherent_rz_model(hot_qubits: list[int], theta: float) -> maestro.NoiseModel:
+    """Coherent ``Rz(theta)`` drift after every gate touching ``hot_qubits``.
+
+    Maestro executes the circuit's in-place ``SI1000`` Pauli noise across all 96
+    qubits natively and composes this ``NoiseModel`` rotation on the hot sites.
+    """
+    nm = maestro.NoiseModel()
+    for q in hot_qubits:
+        nm.set_coherent_rotation(q, rx=0.0, ry=0.0, rz=theta)
+    return nm
+
+
+def with_coherent_rz_twirl(
+    circuit: stim.Circuit, hot_qubits: list[int], theta: float
+) -> stim.Circuit:
+    """Insert the exact single-gate Pauli twirl ``Z_ERROR(sin^2(theta/2))`` after
+    every unitary gate touching ``hot_qubits``.
+
+    Measured on any single gate in isolation, ``Rz(theta)`` and
+    ``Z_ERROR(sin^2(theta/2))`` have identical process infidelity; they diverge
+    only across multi-gate sequences where coherent phases interfere.
+    """
+    pz = math.sin(theta / 2) ** 2
+    hot = set(hot_qubits)
+    out = stim.Circuit()
+    for inst in circuit.flattened():
+        name, targets, args = inst.name, inst.targets_copy(), inst.gate_args_copy()
+        gate = stim.gate_data(name)
+        if not gate.is_unitary or name in ("I", "II"):
+            out.append(inst)
+            continue
+        arity = 2 if gate.is_two_qubit_gate else 1
+        for i in range(0, len(targets), arity):
+            group = targets[i : i + arity]
+            out.append(name, group, args)
+            touched = [t for t in group if t.value in hot]
+            if touched:
+                out.append("Z_ERROR", touched, pz)
+    return out
+
+
+def coherent_sampler(
+    circuit: stim.Circuit,
+    dem: stim.DetectorErrorModel,
+    hot_qubits: list[int],
+    theta: float,
+    tolerance: float,
+    seed: int,
+) -> MaestroCompiledSampler:
+    """Compile a pruned ``ExtendedStabilizer`` sampler for ``circuit`` + ``Rz`` drift."""
+    ext_backend = MaestroBackend(
+        simulation_type=maestro.SimulationType.ExtendedStabilizer,
+        extended_stabilizer_amplitude_tolerance=tolerance,
+    )
+    return MaestroCompiledSampler(
+        sinter.Task(circuit=circuit, detector_error_model=dem),
+        noise_model=coherent_rz_model(hot_qubits, theta),
+        config=ext_backend.config_for("coherent"),
+        decoder="vacuous",
+        seed=seed,
+    )
+
+
+# =============================================================================
 # DECODING
 # =============================================================================
 
@@ -374,16 +465,16 @@ def _example_walk(
 def save_figure(
     path: str,
     noisy: stim.Circuit,
-    d_dets: np.ndarray,
+    c_dets: np.ndarray,
     t_dets: np.ndarray,
 ) -> None:
-    """Save a two-part summary figure: N2E3N2 grid walk and per-round T1 vs. twirl."""
+    """Save a two-part summary figure: N2E3N2 grid walk and per-round coherent vs. twirl."""
     import matplotlib
 
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    blue, orange, aqua = "#2a78d6", "#eb6834", "#1baf7a"
+    blue, orange, aqua, crimson = "#2a78d6", "#eb6834", "#1baf7a", "#c82849"
     ink, ink_2, grid, surface = "#0b0b0b", "#52514e", "#e4e3de", "#fcfcfb"
 
     plt.rcParams.update(
@@ -499,6 +590,17 @@ def save_figure(
         zorder=6,
         label="ancilla N2E3N2 walk",
     )
+    ax_grid.scatter(
+        [xy[0] for xy in HOT_COORDS],
+        [xy[1] for xy in HOT_COORDS],
+        s=150,
+        marker="*",
+        facecolors=crimson,
+        edgecolors=surface,
+        linewidths=0.9,
+        zorder=7,
+        label=f"coherent Rz site ({len(HOT_COORDS)})",
+    )
     ax_grid.annotate(
         "start",
         walk[0],
@@ -528,18 +630,18 @@ def save_figure(
         handletextpad=0.35,
     )
 
-    # Right panels: per-round T1 decay vs. Pauli twirl detection rates and ratio.
+    # Right panels: per-round coherent Rz drift vs. Pauli twirl detection rates and ratio.
     det_coords = noisy.get_detector_coordinates()
     times = sorted({int(c[2]) for c in det_coords.values()})
-    d_means, d_errs, t_means, t_errs, ratios, ratio_errs = [], [], [], [], [], []
+    c_means, c_errs, t_means, t_errs, ratios, ratio_errs = [], [], [], [], [], []
     for t in times:
         idx = [i for i, c in det_coords.items() if int(c[2]) == t]
-        dm, de = rate(d_dets[:, idx].mean(1))
+        cm, ce = rate(c_dets[:, idx].mean(1))
         tm, te = rate(t_dets[:, idx].mean(1))
-        r = tm / dm
-        re = r * float(np.hypot(de / dm, te / tm))
-        d_means.append(dm)
-        d_errs.append(de)
+        r = cm / tm
+        re = r * float(np.hypot(ce / cm, te / tm))
+        c_means.append(cm)
+        c_errs.append(ce)
         t_means.append(tm)
         t_errs.append(te)
         ratios.append(r)
@@ -548,15 +650,15 @@ def save_figure(
     t_arr = np.array(times)
     ax_rate.errorbar(
         t_arr - 0.06,
-        d_means,
-        yerr=[2 * e for e in d_errs],
+        c_means,
+        yerr=[2 * e for e in c_errs],
         color=blue,
         marker="o",
         markeredgecolor=surface,
         markeredgewidth=1.4,
         markersize=7,
         elinewidth=1.5,
-        label=f"T1 decay, shot by shot (γ={T1:g})",
+        label=f"Coherent Rz (θ={RZ_THETA:g}), ExtendedStabilizer",
     )
     ax_rate.errorbar(
         t_arr + 0.06,
@@ -568,17 +670,20 @@ def save_figure(
         markerfacecolor=surface,
         markersize=6,
         elinewidth=1.5,
-        label="Pauli twirl, Pauli frames",
+        label="Exact Pauli twirl, Pauli frames",
     )
+    rate_lo = min(m - 2 * e for m, e in zip(c_means + t_means, c_errs + t_errs))
+    rate_hi = max(m + 2 * e for m, e in zip(c_means + t_means, c_errs + t_errs))
+    rate_pad = 0.16 * (rate_hi - rate_lo)
     ax_rate.set(
-        title=f"T1 decay vs. Pauli twirl on [[48,12,4]] (SI1000, p={P:g})",
+        title=f"Coherent Rz drift vs. Pauli twirl on [[48,12,4]] (SI1000, p={P:g})",
         ylabel="detection rate (±2σ)",
-        ylim=(0.068, 0.142),
+        ylim=(max(0.0, rate_lo - 1.5 * rate_pad), rate_hi + rate_pad),
     )
     ax_rate.tick_params(labelbottom=False)
     ax_rate.legend(loc="lower center", fontsize=8.5)
 
-    ax_ratio.axhline(1.0, color=ink_2, linewidth=1.0)
+    ax_ratio.axhline(1.0, color=ink_2, linewidth=1.0, linestyle=":")
     ax_ratio.errorbar(
         t_arr,
         ratios,
@@ -589,30 +694,25 @@ def save_figure(
         markeredgewidth=1.4,
         markersize=6.5,
         elinewidth=1.6,
-        label="twirl ÷ T1 decay (±2σ)",
+        label="coherent ÷ Pauli twirl (±2σ)",
     )
     ax_ratio.annotate(
-        "data in |0⟩",
-        (0, ratios[0]),
-        xytext=(12, 6),
-        textcoords="offset points",
-        fontsize=8.5,
-        color=ink_2,
-    )
-    ax_ratio.annotate(
-        "twirl = decay",
-        (3.5, 1.0),
-        xytext=(0, -13),
+        "twirl = coherent",
+        (3.45, 1.0),
+        xytext=(0, 5),
         textcoords="offset points",
         ha="center",
         fontsize=8.5,
         color=ink_2,
     )
+    ratio_lo = min(1.0, *(r - 2 * e for r, e in zip(ratios, ratio_errs)))
+    ratio_hi = max(1.0, *(r + 2 * e for r, e in zip(ratios, ratio_errs)))
+    ratio_pad = max(0.04, 0.16 * (ratio_hi - ratio_lo))
     ax_ratio.set(
         xlabel="detector time slice",
-        ylabel="twirl ÷ T1 decay",
+        ylabel="coherent ÷ twirl",
         xticks=t_arr,
-        ylim=(0.965, 1.100),
+        ylim=(ratio_lo - ratio_pad, ratio_hi + ratio_pad),
     )
     ax_ratio.set_xticklabels(["t=0\n(init Z)", "t=1", "t=2", "t=3", "t=4\n(final Z)"], fontsize=9)
 
@@ -665,46 +765,73 @@ def main(plot_path: str | None = None):
     print(f"    Maestro {m[0]:.5f} ± {m[1]:.5f}")
     print(f"    Stim    {s[0]:.5f} ± {s[1]:.5f}   ratio {m[0] / s[0]:.4f}, z {z_score(m, s):+.2f}")
 
-    print(f"\n4. T1 decay (gamma={T1}) against its Pauli twirl, decoded alike with BP-OSD")
-    decay = backend.compile_sampler(noisy, decoder=None, seed=SEED, t1=T1)
-    twirl = backend.compile_sampler(backend.twirled_circuit(noisy, t1=T1), decoder=None, seed=SEED)
-    assert twirl.task.detector_error_model == decay.task.detector_error_model
-    decoder = BpOsd(decay.task.detector_error_model)
+    print(
+        f"\n4. Coherent Rz drift (theta={RZ_THETA} on {list(HOT_COORDS)}) vs. Pauli twirl, decoded with BP-OSD"
+    )
+    hot_qubits = qubits_at(circuit, HOT_COORDS)
+    twirled = with_coherent_rz_twirl(noisy, hot_qubits, RZ_THETA)
+    twirl = backend.compile_sampler(twirled, decoder=None, seed=SEED)
+    dem = twirl.task.detector_error_model
+    coherent = coherent_sampler(noisy, dem, hot_qubits, RZ_THETA, TOLERANCE, seed=SEED)
+    check = coherent_sampler(noisy, dem, hot_qubits, RZ_THETA, TOLERANCE_CHECK, seed=SEED + 2)
+    decoder = BpOsd(dem)
+
+    print(
+        f"  miscalibrated grid sites {list(HOT_COORDS)} -> qubits {hot_qubits}, "
+        f"single-gate Z twirl sin^2(theta/2) = {math.sin(RZ_THETA / 2) ** 2:.5f}"
+    )
     print("  detection rate:")
-    print(f"    {'':<27} {'shots':>8}   {'first round':>15}   {'all rounds':>15}")
+    print(f"    {'':<32} {'shots':>8}   {'first round':>15}   {'all rounds':>15}")
     runs = {}
     for label, sampler, shots in (
-        ("T1 decay, shot by shot", decay, SHOTS_DECAY),
-        ("Pauli twirl, Pauli frames", twirl, SHOTS_TWIRL),
+        (f"ExtendedStabilizer (tol={TOLERANCE:g})", coherent, SHOTS_COHERENT),
+        (f"ExtendedStabilizer (tol={TOLERANCE_CHECK:g})", check, SHOTS_CHECK),
+        ("Exact Pauli twirl, Pauli frames", twirl, SHOTS_TWIRL),
     ):
         dets, obs = sampler.sample_detection_events(shots)
         first, every = rate(dets[:, first_round].mean(1)), rate(dets.mean(1))
         runs[label] = (dets, obs, first, every)
         print(
-            f"    {label:<27} {shots:>8,}   {first[0]:.4f} ± {first[1]:.4f}   "
+            f"    {label:<32} {shots:>8,}   {first[0]:.4f} ± {first[1]:.4f}   "
             f"{every[0]:.4f} ± {every[1]:.4f}"
         )
-    (d_dets, d_obs, d_first, d_all), (t_dets, t_obs, t_first, t_all) = runs.values()
+    (c_dets, c_obs, c_first, c_all), (_, _, _, chk_all), (t_dets, t_obs, t_first, t_all) = (
+        runs.values()
+    )
     print(
-        f"    {'twirl / decay':<27} {'':>8}   {t_first[0] / d_first[0]:.3f} (z {z_score(t_first, d_first):+.1f})"
-        f"    {t_all[0] / d_all[0]:.3f} (z {z_score(t_all, d_all):+.1f})"
+        f"    {'coherent / twirl':<32} {'':>8}   "
+        f"{c_first[0] / t_first[0]:.3f} (z {z_score(c_first, t_first):+.1f})   "
+        f"{c_all[0] / t_all[0]:.3f} (z {z_score(c_all, t_all):+.1f})"
+    )
+    print(
+        f"    pruning check ({TOLERANCE:g} vs {TOLERANCE_CHECK:g}): "
+        f"z {z_score(c_all, chk_all):+.2f}"
     )
     # Shots come back in random order, so the first SHOTS_DECODED are a fair sample.
-    n_dec = SHOTS_DECODED
-    d_ler = rate(decoder.fails(d_dets[:n_dec], d_obs[:n_dec]).astype(float))
+    n_dec = min(SHOTS_DECODED, len(c_dets), len(t_dets))
+    c_ler = rate(decoder.fails(c_dets[:n_dec], c_obs[:n_dec]).astype(float))
     t_ler = rate(decoder.fails(t_dets[:n_dec], t_obs[:n_dec]).astype(float))
     print(f"  logical error, any of the {k} observables, BP-OSD on {n_dec:,} shots each:")
-    print(f"    {'T1 decay':<27} {d_ler[0]:.4f} ± {d_ler[1]:.4f}")
+    print(f"    {'Coherent Rz (ExtendedStabilizer)':<32} {c_ler[0]:.4f} ± {c_ler[1]:.4f}")
+    ler_ratio = f"{c_ler[0] / t_ler[0]:.2f}" if t_ler[0] else "inf"
     print(
-        f"    {'Pauli twirl':<27} {t_ler[0]:.4f} ± {t_ler[1]:.4f}   "
-        f"twirl / decay {t_ler[0] / d_ler[0]:.3f} (z {z_score(t_ler, d_ler):+.1f})"
+        f"    {'Exact Pauli twirl':<32} {t_ler[0]:.4f} ± {t_ler[1]:.4f}   "
+        f"coherent / twirl {ler_ratio} (z {z_score(c_ler, t_ler):+.1f})"
+    )
+    print(
+        "  why they diverge:\n"
+        f"    On any single gate, Rz({RZ_THETA}) and Z_ERROR({math.sin(RZ_THETA / 2) ** 2:.5f}) "
+        "have the exact same infidelity.\n"
+        "    Across consecutive Z-commuting S_DAG and ISWAP gates, Pauli probabilities add (2p)\n"
+        "    while coherent angles add before squaring (~4p) — so without hardware Randomized\n"
+        "    Compiling, a Pauli model calibrated from per-gate fidelities underpredicts failures."
     )
 
     print(f"\n{'=' * 86}")
 
     out_plot = plot_path or os.environ.get("DIRECTIONAL_CODE_PLOT")
     if out_plot:
-        save_figure(out_plot, noisy, d_dets, t_dets)
+        save_figure(out_plot, noisy, c_dets, t_dets)
 
 
 if __name__ == "__main__":

@@ -98,7 +98,8 @@ failure whenever any of the `12` logical observables is mispredicted:
 - When a circuit's DEM is not graphlike, `compile_sampler(..., decoder=None)`
   still produces a valid DEM for BP-OSD or other hypergraph decoders.
 - **Next:** [A directional code with iSWAP gates](directional_code.md) runs a
-  qLDPC code built from its paper, with `T1` decay against its Pauli twirl.
+  96-qubit qLDPC code built from its paper, comparing coherent flux-phase drift
+  on `ExtendedStabilizer` against its Pauli twirl.
 
 ---
 

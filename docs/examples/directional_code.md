@@ -11,17 +11,19 @@ layer pairs each ancilla with a data qubit it hasn't met.
 This guide builds the smallest code the paper benchmarks, the rotated N2E3N2
 code `[[48,12,4]]` on 96 qubits, from the paper's construction. No Deltakit
 code class is involved: the circuit is built in Stim, Deltakit adds its SI1000
-noise, and `MaestroBackend` runs it. It then runs `T1` decay, which Stim can
-only run as its Pauli twirl, on Maestro's stabilizer.
+noise, and `MaestroBackend` runs it. It then adds coherent dynamical Z-phase
+drift (`Rz(θ)`) on two miscalibrated physical sites of the `6 × 16` iSWAP
+grid—running 96 non-Clifford twisted-torus qubits on Maestro's pruned
+`ExtendedStabilizer` against their exact single-gate Pauli twirl.
 
 :::{admonition} At a glance
 :class: note
 
 - **Paper:** [Directional codes for quantum LDPC error correction on square and hexagonal grid architectures](https://doi.org/10.1038/s41467-026-79572-9)
-- **Guide:** [`T1` decay on qLDPC codes](../benchmarks/qldpc.md), the same comparison on bivariate bicycle codes
-- **Key APIs:** `simulate()`, `compile_sampler(..., t1=)`, `twirled_circuit()`, Deltakit's `QPU.add_noise_to_circuit`
+- **Guides:** [Extended stabilizer: coherent errors past a statevector](../benchmarks/extended.md) · [Custom Maestro noise model](custom_noise_model.md)
+- **Key APIs:** `simulate()`, `MaestroBackend(simulation_type=ExtendedStabilizer, extended_stabilizer_amplitude_tolerance=...)`, `NoiseModel.set_coherent_rotation`, Deltakit's `QPU.add_noise_to_circuit`
 - **Decoder used:** `ldpc.BpOsdDecoder`
-- **Run locally:** `python examples/example_directional_code.py` (~75 s)
+- **Run locally:** `python examples/example_directional_code.py` (~65 s)
 :::
 
 ## Step 1: Building the code from its syndrome extraction circuit
@@ -111,60 +113,94 @@ to show that the iSWAP gates run correctly.
 ```{literalinclude} ../../examples/example_directional_code.py
 :language: python
 :start-at: backend = MaestroBackend()
-:end-before: 4. T1 decay (gamma=
+:end-before: 4. Coherent Rz drift
 :dedent: 4
 ```
 
 ```{literalinclude} ../_generated/example_directional_code.txt
 :language: text
 :start-at: 3. Pauli noise
-:end-before: 4. T1 decay
+:end-before: 4. Coherent Rz drift
 ```
 
-## Step 4: `T1` decay against its Pauli twirl
+## Step 4: Coherent flux-phase drift on `ExtendedStabilizer` against its Pauli twirl
 
-`t1=` adds `T1` decay after every gate, one- or two-qubit. The iSWAP circuit
-has four gates a layer, so the decay adds up: γ = p would about double the
-detection rate of SI1000(p), and the example takes γ = p/2. Maestro's
-stabilizer runs the decay itself, shot by shot,
-resetting each qubit a gate touched to |0⟩ with probability γ. Its Pauli twirl,
-`PAULI_CHANNEL_1(γ/4, γ/4, γ/4)` after the same gates, runs on Pauli frames.
-Both are decoded with BP-OSD against the twirl's detector error model, which is
-what `compile_sampler` gives either one. A logical error is any of the 12
-observables decoded wrong.
+Directional codes target square-grid processors with native iSWAP-family couplers
+(such as flux-tunable transmons), where residual flux-pulse detuning produces
+coherent single-qubit Z-phase offsets `Rz(θ)`. Unlike a stationary-ancilla code,
+every CPSWAP layer physically swaps data and ancilla states across the chip—so a
+single miscalibrated physical site acts as a stationary defect that seven passing
+qubit states traverse every round, and consecutive `S_DAG` and `ISWAP` gates let
+those Z rotations add in amplitude rather than probability.
+
+Here all 96 qubits keep Deltakit's `SI1000(p=0.0004)` Pauli noise, while two
+miscalibrated grid sites—`(1, 4)` and `(5, 12)` (marked with crimson stars on the
+grid below, right on the highlighted ancilla walk)—apply a coherent rotation
+`Rz(θ = 0.28)` after every gate touching them. Neither Stim (Clifford-only), a
+statevector (`2^96` amplitudes), nor a 1D MPS (on a twisted `6 × 16` 2D torus)
+can run this circuit directly; Maestro's pruned `ExtendedStabilizer` samples it
+at ~19 ms a shot (`tol = 1e-3`, spot-checked against `tol = 3e-4`).
+
+Its exact single-gate Pauli twirl replaces each `Rz(θ)` by
+`Z_ERROR(sin²(θ/2))` (`≈ 0.01947`) after the same gates and runs on Pauli
+frames. Measured on any single gate in isolation—for example, via Randomized
+Benchmarking to calibrate a Stim noise model—both models have the exact same
+per-gate infidelity (`sin²(0.14) = 0.01947`). Both arms are also decoded
+identically with BP-OSD against the twirl's detector error model:
 
 ```{literalinclude} ../../examples/example_directional_code.py
 :language: python
-:start-at: decay = backend.compile_sampler(
-:end-before: {'=' * 86}
+:start-at: def coherent_rz_model(
+:end-before: =============================================================================
+```
+
+```{literalinclude} ../../examples/example_directional_code.py
+:language: python
+:start-at: hot_qubits = qubits_at(
+:end-before: why they diverge:
 :dedent: 4
 ```
 
-The decay and its twirl differ where a qubit sits in |0⟩. The decay leaves such
-a qubit alone, and the twirl flips it. In the first round the data qubits are
-still in |0⟩, so the first round's detectors are where to look. After the X
-stabilisers are measured, the data qubits' states are spread over |0⟩ and |1⟩,
-and the two act alike on average. [`T1` decay on qLDPC
-codes](../benchmarks/qldpc.md) measures the same comparison on bivariate
-bicycle codes, with more shots.
+### Why a Pauli noise model misses the circuit-level error rate
 
-BP-OSD is a simpler decoder than the Tesseract decoder the paper uses, so these
-logical error rates sit above the paper's. Compare the decay with its twirl
-here, not with the paper.
+Although the two models match on every individual gate, a Pauli model treats
+back-to-back gate errors as independent coin flips (`p + p = 2p`), whereas
+coherent rotations carry a phase sign. Across consecutive `Z`-commuting gates
+(`S_DAG` followed immediately by `ISWAP` in every layer), the rotation *angles*
+add before squaring (`2θ` gives roughly `4p` instead of `2p`). As a result,
+coherent drift fires **~47% more detection events** than its Pauli twirl across
+every syndrome time slice (`t = 0..4`) and drives **nearly double the BP-OSD
+logical error rate** (`1.91×`) across the 12 logical qubits.
+
+Simply inflating the Pauli error rate does not fix the approximation either:
+fitting a stronger Pauli channel to match coherent detection-event counts
+distorts multi-fault correlations and mispredicts distance scaling `Λ` in the
+opposite direction (see [Not a stronger Pauli
+twirl](../benchmarks/coherent.md#not-a-stronger-pauli-twirl)). If the hardware
+actively runs Randomized Compiling around every layer, physical twirling
+converts coherent drift into its Pauli twirl and a Clifford simulator is
+sufficient; without perfect twirling, any Pauli model calibrated from per-gate
+fidelities systematically underpredicts the error rate on moving-qubit qLDPC
+circuits.
+
+BP-OSD (`osd0`) is a simpler decoder than the Tesseract decoder the paper uses,
+so compare the coherent simulation against its matched Pauli twirl here rather
+than against the paper's threshold curves.
 
 ```{literalinclude} ../_generated/example_directional_code.txt
 :language: text
-:start-at: 4. T1 decay
+:start-at: 4. Coherent Rz drift
 :end-before: ===
 ```
 
 ```{figure} ../_generated/directional_code.png
-:alt: Left, the 6 by 16 square grid of the 96-qubit N2E3N2 directional code showing one ancilla's 7-step N2E3N2 nearest-neighbor CPSWAP walk in blue arrows and its 7 measured data qubits in orange. Right top, detection-event rate across time slices t=0 to t=4 for T1 decay and its Pauli twirl. Right bottom, the Pauli twirl divided by T1 decay ratio (±2σ), starting at 1.044 in the initial round where data qubits begin in |0⟩ and settling near 1.00 in bulk rounds.
+:alt: Left, the 6 by 16 square grid of the 96-qubit N2E3N2 directional code showing one ancilla's 7-step nearest-neighbor walk in blue arrows, its 7 measured data qubits in orange, and two miscalibrated physical Rz sites in crimson stars (one directly on the walk at (5, 12)). Right top, detection-event rate across time slices t=0 to t=4 showing coherent Rz drift on ExtendedStabilizer sitting roughly 40 to 50 percent above its exact Pauli twirl across every round. Right bottom, the coherent divided by Pauli twirl ratio (±2σ), remaining well above 1.0 (around 1.3 to 1.55) across all five time slices.
 
-Left: the 96-qubit `[[48,12,4]]` N2E3N2 square grid showing a single ancilla's
-7-step nearest-neighbor walk (`N, N, E, E, E, N, N`) and the weight-7 X
-stabiliser support it assembles across the twisted torus. Right: round-by-round
-detection rates and `twirl ÷ T1 decay` ratio (`±2σ`) from the live run above.
+Left: the 96-qubit `[[48,12,4]]` N2E3N2 square grid showing one ancilla's 7-step
+nearest-neighbor walk (`N, N, E, E, E, N, N`), its weight-7 X stabiliser
+support, and the two physical sites with coherent `Rz(θ)` drift (`(1, 4)` and
+`(5, 12)`). Right: round-by-round detection rates and `coherent ÷ twirl` ratio
+(`±2σ`) from the live `ExtendedStabilizer` and Pauli-frame runs above.
 ```
 
 ## Key takeaways
@@ -174,10 +210,13 @@ detection rates and `twirl ÷ T1 decay` ratio (`±2σ`) from the live run above.
   Deltakit's noise models.
 - Each iSWAP-family gate gets its `NoiseModel` noise once, after the whole
   gate, as a native gate would (see [Supported circuits](../guide/supported.md)).
-- `T1` decay on a 96-qubit qLDPC code runs on Maestro's stabilizer shot by
-  shot, and its twirl, decoded alike, shows what the Pauli approximation changes.
+- On a 96-qubit twisted-torus directional code—past statevector and 1D MPS
+  limits—Maestro's pruned `ExtendedStabilizer` captures coherent phase
+  accumulation across `S_DAG`/`ISWAP` swap layers that Stim's Pauli twirl misses
+  by ~47% in detections and nearly 2× in BP-OSD logical errors.
 - **Next:** [Extended stabilizer beyond a statevector](extended_stabilizer.md)
-  runs small coherent over-rotations on a 49-qubit `d=5` surface code.
+  validates `ExtendedStabilizer` amplitude pruning against exact `Statevector` on
+  `d=3` and scales uniform mixed Pauli + coherent noise to `d=5`.
 
 ---
 

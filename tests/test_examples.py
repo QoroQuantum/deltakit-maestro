@@ -35,7 +35,8 @@ def test_directional_code_example(capsys):
         "example_directional_code",
         capsys,
         SHOTS_PAULI=2000,
-        SHOTS_DECAY=100,
+        SHOTS_COHERENT=60,
+        SHOTS_CHECK=20,
         SHOTS_TWIRL=2000,
         SHOTS_DECODED=50,
     )
@@ -43,10 +44,10 @@ def test_directional_code_example(capsys):
     assert "[[48,12]] on 96 qubits" in out
     assert "192 detectors and 12 observables, all deterministic" in out
     assert "ISWAP×1344" in out
-    pauli = out.split("3. Pauli noise")[1].split("4. T1 decay")[0]
-    t1 = out.split("4. T1 decay")[1]
+    pauli = out.split("3. Pauli noise")[1].split("4. Coherent Rz drift")[0]
+    coherent = out.split("4. Coherent Rz drift")[1]
     assert "2,000 shots each" in pauli and "ratio" in pauli
-    assert "T1 decay, shot by shot" in t1 and "BP-OSD on 50 shots each" in t1
+    assert "ExtendedStabilizer (tol=0.001)" in coherent and "BP-OSD on 50 shots each" in coherent
 
 
 def test_noise_modes_example(capsys):

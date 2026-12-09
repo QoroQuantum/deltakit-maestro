@@ -175,7 +175,8 @@ with [MPS bond-dimension checks](https://qoroquantum.github.io/deltakit-maestro/
     `d=3` surface code, plus step-by-step scripts (shown alongside their live
     output) covering plain Stim circuits, noise modes, custom per-qubit
     `maestro.NoiseModel`s, surface code sweeps, every Deltakit code family, a
-    directional qLDPC code with iSWAP gates and `T1` decay, pruned
+    96-qubit directional qLDPC code with iSWAP gates and coherent phase drift on
+    `ExtendedStabilizer`, pruned
     `ExtendedStabilizer` on a 49-qubit `d=5` surface code, repetition-code
     coherent noise, and MPS bond-dimension checks.
   - [API reference](https://qoroquantum.github.io/deltakit-maestro/api.html).
