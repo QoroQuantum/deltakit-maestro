@@ -595,6 +595,133 @@ def coherent_fitted(data: dict):
     print()
 
 
+def directional_paper(data: dict):
+    """The authors' directional-code circuit on Maestro against the paper's own result."""
+    environment(data)
+    r = data["results"]
+    m, ref = r["maestro"], r["paper"]
+    rows = [
+        [
+            f"Paper ({ref['decoder']})",
+            f"{ref['shots']:,}",
+            f"{ref['errors']:,}",
+            pm(ref["lep"], ref["lep_err"], 5),
+            f"{ref['per_round']:.5f}",
+            "",
+        ],
+        [
+            f"Maestro ({r['decoder']})",
+            f"{m['shots']:,}",
+            f"{m['errors']:,}",
+            pm(m["lep"], m["lep_err"], 5),
+            f"{m['per_round']:.5f}",
+            f"{r['z']:+.1f}",
+        ],
+    ]
+    for name, b in r.get("bposd", {}).items():
+        rows.append(
+            [
+                f"Maestro ({name}), same shots",
+                f"{m['shots']:,}",
+                f"{b['errors']:,}",
+                pm(b["lep"], b["lep_err"], 4),
+                f"{b['per_round']:.4f}",
+                "",
+            ]
+        )
+    print(
+        f"{r['code']}, SI1000 p={r['p']:g}, {r['rounds']} rounds; Deltakit's SI1000 gives "
+        f"the authors' detector error model: {r['deltakit_si1000_identical_dem']}\n"
+    )
+    table(["Shots from", "Shots", "Logical errors", "LEP", "Per round", "z"], rows)
+    workers = data.get("workers")
+    if workers:
+        print(f"Tesseract: {m['decode_seconds'] * workers / m['shots']:.2f} s of CPU a shot\n")
+
+
+def _ratio(a: tuple[float, float], b: tuple[float, float]) -> tuple[float, float]:
+    """a / b and its standard error; nan where either is zero."""
+    if not a[0] or not b[0]:
+        return float("nan"), float("nan")
+    ratio = a[0] / b[0]
+    return ratio, ratio * float(np.hypot(a[1] / a[0], b[1] / b[0]))
+
+
+def directional_errors(data: dict):
+    """Coherent iSWAP errors on the extended stabilizer against their Pauli twirls on Stim."""
+    environment(data)
+    base = data.get("si1000_alone")
+    rows = []
+    for r in data["results"]:
+        c, k, t = r["coherent"], r["check"], r["twirl"]
+        added = "—"
+        if base:  # what each adds over SI1000 alone, coherent against twirl
+            b = (base["detection_rate"], base["detection_rate_err"])
+            added = pm(
+                *_ratio(
+                    (c["detection_rate"] - b[0], float(np.hypot(c["detection_rate_err"], b[1]))),
+                    (t["detection_rate"] - b[0], float(np.hypot(t["detection_rate_err"], b[1]))),
+                ),
+                2,
+            )
+        first = _ratio(
+            (c["first_round_rate"], c["first_round_rate_err"]),
+            (t["first_round_rate"], t["first_round_rate_err"]),
+        )
+        every = _ratio(
+            (c["detection_rate"], c["detection_rate_err"]),
+            (t["detection_rate"], t["detection_rate_err"]),
+        )
+        rows.append(
+            [
+                r["error"],
+                f"{r['angle']:.4f}",
+                f"{r['twirl_probability']:.1e}",
+                f"{t['detection_rate']:.4f}",
+                f"{c['detection_rate']:.4f}",
+                pm(*every, 3),
+                f"{r['all_rounds']['z']:+.1f}",
+                added,
+                pm(*first, 3),
+                f"{k['detection_rate']:.4f}",
+                f"{r['check_vs_coherent_z']:+.1f}",
+                f"{c['seconds_per_shot']:.2f}",
+                f"{k['seconds_per_shot']:.2f}",
+            ]
+        )
+    tol = f"{data['tolerance']:g}"
+    check = f"{data['results'][0]['check']['tolerance']:g}"
+    shots = data["results"][0]
+    print(
+        f"{shots['coherent']['shots']:,} shots at tolerance {tol}, {shots['check']['shots']:,} "
+        f"at {check}, {shots['twirl']['shots']:,} of each twirl"
+    )
+    if base:
+        print(
+            f"SI1000 alone: {pm(base['detection_rate'], base['detection_rate_err'], 5)} "
+            f"({base['shots']:,} shots)"
+        )
+    print()
+    table(
+        [
+            "Error",
+            "Angle",
+            "Twirl, per gate",
+            "Twirl",
+            f"Coherent, {tol}",
+            "Ratio",
+            "z",
+            "Added ratio",
+            "First round ratio",
+            f"Coherent, {check}",
+            f"z against {tol}",
+            f"s/shot, {tol}",
+            f"s/shot, {check}",
+        ],
+        rows,
+    )
+
+
 def main():
     for name, fn in (
         ("stabilizer_speed", stabilizer_speed),
@@ -613,6 +740,8 @@ def main():
         ("qldpc_rates", qldpc_rates),
         ("qldpc_logical", qldpc_logical),
         ("qldpc_decoders", qldpc_decoders),
+        ("directional_paper", directional_paper),
+        ("directional_errors", directional_errors),
     ):
         if (data := load(name)) is not None:
             fn(data)

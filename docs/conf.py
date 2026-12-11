@@ -83,8 +83,9 @@ def _save_notebook_figures():
 # Each example page shows its script's output from a run at build time, so a
 # broken example fails the build. A run is reused until the script, the package,
 # or the version of a library it runs on changes. Each script takes under a
-# minute, so one still running after the timeout has hung.
-EXAMPLE_TIMEOUT = 300
+# minute, except the directional code's, about two; one still running after the
+# timeout has hung.
+EXAMPLE_TIMEOUT = 600
 
 
 # Example scripts that also emit a figure into docs/_generated/ when run by the build.

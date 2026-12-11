@@ -20,3 +20,6 @@ docs/examples/*.ipynb
 
 # sinter's resume file for benchmarks/stabilizer_ler.py. Committed, a rerun would reload it instead of sampling.
 benchmarks/results/*.csv
+
+# The paper archive benchmarks/directional.py downloads from Zenodo.
+benchmarks/data/

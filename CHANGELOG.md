@@ -4,6 +4,34 @@
 
 Documentation only: the package is the same as 0.2.0.
 
+- The directional code example runs its paper's own circuit. Gehér, Byfield
+  and Ruban published the Stim circuits behind their results (Zenodo, CC BY
+  4.0), and the example copies the `[[48,12,4]]` one and its check matrices
+  into `examples/data/directional_codes/`, with their attribution. The code
+  the example builds from the paper's construction has the same Tanner graph as
+  the authors' check matrices, and Deltakit's SI1000 noise on the authors'
+  noiseless circuit gives back their detector error model exactly. The example
+  then puts a coherent error after every one of the circuit's 1,344 iSWAPs (a
+  conditional phase, or a residual phase with one sign or with random signs)
+  and runs it on `ExtendedStabilizer` against its exact Pauli twirl on Stim.
+- This corrects the version of the example on `main` since 0.2.0. It compiled
+  the circuit itself, at twice the depth of the authors', put `Rz(0.28)` on two
+  qubits, and reported 47% more detection events than the twirl and 1.91 times
+  its logical error rate. Those numbers belong to that compilation, whose extra
+  single-qubit gates gave the rotations more to add up across, not to the
+  paper's circuit. It called a static rotation "drift". And it decoded with
+  BP-OSD, which on this circuit fails about ten times as often as the paper's
+  decoder: that, more than the simulation, kept its numbers from the
+  paper's.
+- A new benchmark, `benchmarks/directional.py`, with its page "Directional
+  codes". Maestro's shots of the authors' circuit, decoded with Tesseract as
+  the paper's were, give the paper's logical error rate (0.0115 ± 0.0006
+  against 0.0116, z = −0.1), and BP-OSD fails 5 to 10 times as often on the
+  same shots. It also takes a first look at six coherent iSWAP errors, each
+  with the same gate fidelity as its Pauli twirl: those that keep one sign
+  across the device give 20–39% more detection events than their twirls, with
+  random signs they give the same or fewer, and a swap-angle error gives 10%
+  fewer. It needs `tesseract-decoder`, which the package doesn't.
 - The coherent noise benchmarks gain a section, "Not a stronger Pauli twirl",
   and `benchmarks/coherent.py` a `fitted` part behind it. The page said that,
   round by round, coherent noise acts like Pauli noise a few percent stronger,

@@ -8,25 +8,35 @@ Cliffords. A CPSWAP gate entangles an ancilla with a data qubit and swaps the
 two, so every layer moves the ancillas one step across the grid, and the next
 layer pairs each ancilla with a data qubit it hasn't met.
 
-This guide builds the smallest code the paper benchmarks, the rotated N2E3N2
-code `[[48,12,4]]` on 96 qubits, from the paper's construction. No Deltakit
-code class is involved: the circuit is built in Stim, Deltakit adds its SI1000
-noise, and `MaestroBackend` runs it. It then adds coherent dynamical Z-phase
-drift (`Rz(θ)`) on two miscalibrated physical sites of the `6 × 16` iSWAP
-grid—running 96 non-Clifford twisted-torus qubits on Maestro's pruned
-`ExtendedStabilizer` against their exact single-gate Pauli twirl.
+The authors published the Stim circuit of every code they benchmark, compiled
+to iSWAP gates, together with their results
+([Zenodo](https://doi.org/10.5281/zenodo.21242387), CC BY 4.0). This guide takes
+the smallest of them, the rotated N2E3N2 code `[[48,12,4]]` on 96 qubits, at
+the lowest noise strength the paper benchmarks, SI1000 with p = 0.001. The
+script:
+
+1. builds the code from the paper's construction and checks it against the
+   authors' check matrices;
+2. has Deltakit add SI1000 noise to the authors' iSWAP circuit, which gives
+   back the authors' noisy circuit exactly;
+3. runs that circuit on Maestro's Pauli frames against Stim. Decoded as the
+   paper decoded it, Maestro's shots reproduce the paper's logical error rate;
+4. adds a coherent error after every iSWAP and runs the circuit on Maestro's
+   pruned `ExtendedStabilizer`. Stim can't run these errors, only the Pauli
+   twirl a Stim model would use in their place, so the script compares the two.
 
 :::{admonition} At a glance
 :class: note
 
 - **Paper:** [Directional codes for quantum LDPC error correction on square and hexagonal grid architectures](https://doi.org/10.1038/s41467-026-79572-9)
-- **Guides:** [Extended stabilizer: coherent errors past a statevector](../benchmarks/extended.md) · [Custom Maestro noise model](custom_noise_model.md)
-- **Key APIs:** `simulate()`, `MaestroBackend(simulation_type=ExtendedStabilizer, extended_stabilizer_amplitude_tolerance=...)`, `NoiseModel.set_coherent_rotation`, Deltakit's `QPU.add_noise_to_circuit`
-- **Decoder used:** `ldpc.BpOsdDecoder`
-- **Run locally:** `python examples/example_directional_code.py` (~65 s)
+- **Data:** the authors' circuit and check matrices, in [`examples/data/directional_codes/`](https://github.com/QoroQuantum/deltakit-maestro/tree/main/examples/data/directional_codes) (CC BY 4.0)
+- **Benchmark:** [Directional codes: the paper's results and coherent iSWAP errors](../benchmarks/directional.md), with the paper's decoder and more error types
+- **Key APIs:** `simulate()`, `MaestroBackend(simulation_type=ExtendedStabilizer, extended_stabilizer_amplitude_tolerance=...)`, `maestro.sinter.MaestroCompiledSampler` on a `NonCliffordTaskCircuit`, Deltakit's `QPU.add_noise_to_circuit`
+- **Decoder used:** none here. The benchmark decodes with Tesseract, the paper's decoder.
+- **Run locally:** `python examples/example_directional_code.py` (~2 min)
 :::
 
-## Step 1: Building the code from its syndrome extraction circuit
+## Step 1: The code, from the paper's construction
 
 Data and ancilla qubits alternate like a chequerboard on a twisted torus wrapped
 by the lattice vectors `v1 = (−6, 8)` and `v2 = (6, 8)`. X and Z ancillas
@@ -51,172 +61,218 @@ stabilisers.
 
 Stim's `detector_error_model()` raises if a detector or observable isn't
 deterministic, so the circuit is checked before any noise is added. Twelve
-logical qubits come out, as the paper gives for every N2E3N2 code. The lightest
-logical of each type has weight 4.
+logical qubits come out, as the paper gives for every N2E3N2 code.
+
+Matching parameters don't make it the same code. The script also compares
+Tanner graphs, which join each data qubit to the checks that act on it. The
+graph built here and the one from the authors' published check matrices are
+isomorphic, with X checks matched to X checks and Z checks to Z checks:
+
+```{literalinclude} ../../examples/example_directional_code.py
+:language: python
+:start-at: def tanner_graph(
+:end-before: =============================================================================
+```
 
 ```{literalinclude} ../_generated/example_directional_code.txt
 :language: text
 :start-at: 1. The code
-:end-before: 2. The iSWAP circuit
+:end-before: 2. The authors
 ```
 
-## Step 2: iSWAP gates and SI1000 noise
+## Step 2: The authors' iSWAP circuit, with Deltakit's noise
 
-Each CPSWAP becomes an iSWAP with single-qubit Cliffords. The identities are
-checked against Stim's tableaux when the script loads:
+The rest of the script runs the authors' own circuit rather than one compiled
+here. Besides resets and measurements, theirs uses only iSWAP gates, `S` and
+`SQRT_X`, and puts iSWAPs that point the same way back to back, so four rounds
+take 62 moments. An earlier version of
+this example compiled the circuit itself, at twice the depth, and had more
+noise for it.
+
+The script takes the noise out of the authors' circuit and lets Deltakit add
+its own SI1000 noise, on a `QPU` whose native gates are the circuit's own:
 
 ```{literalinclude} ../../examples/example_directional_code.py
 :language: python
-:start-at: CXSWAP a b = H b
-:end-before: =============================================================================
+:start-at: def with_si1000(
+:end-before: def load_matrix(
 ```
-
-A layer's CXSWAPs and CZSWAPs become one layer of iSWAPs: H on the CXSWAP
-targets, `S_DAG` on every qubit in the layer, `ISWAP`, then H on the CXSWAP
-controls. This is the example's own compilation, not necessarily the paper's.
-Deltakit then adds SI1000 noise on a `QPU` whose native gates are the ones the
-circuit uses.
 
 ```{literalinclude} ../../examples/example_directional_code.py
 :language: python
-:start-at: def to_iswap(
-:end-before: =============================================================================
+:start-at: authors = stim.Circuit.from_file(AUTHORS_CIRCUIT)
+:end-before: counts = Counter(
+:dedent: 4
 ```
 
-Two things about Deltakit 0.10.2 shaped this step:
+The detector error model comes out identical to that of the authors' noisy
+circuit: Deltakit's SI1000 is the paper's SI1000, applied to the same gates.
 
-- `Circuit.from_stim_circuit` reads Deltakit's own Stim fork, `deltakit_stim`.
-  Given a `stim.Circuit`, it returns an empty circuit, so the circuit goes in
-  as `deltakit_stim.Circuit(str(circuit))`. Deltakit 0.8 has no fork and reads
-  a `stim.Circuit`, which the example falls back to.
-- `QPU.compile_circuit` to a native gate set of `ISWAP` gave this circuit
-  non-deterministic detectors, even when its input was already in iSWAP form.
-  So the gates are rewritten in Stim, and Deltakit only adds the noise with
-  `add_noise_to_circuit`.
-
-Deltakit's own memory circuits take `use_iswap_gates=True` only with a Deltakit
-cloud `client`. This circuit needs none.
+From Deltakit 0.9, `Circuit.from_stim_circuit` reads Deltakit's own Stim fork,
+`deltakit_stim`. Given a `stim.Circuit`, it returns an empty circuit, so the
+circuit goes in as `deltakit_stim.Circuit(str(circuit))`. Deltakit 0.8 reads a
+`stim.Circuit`, which the script falls back to.
 
 ```{literalinclude} ../_generated/example_directional_code.txt
 :language: text
-:start-at: 2. The iSWAP circuit
+:start-at: 2. The authors
 :end-before: 3. Pauli noise
 ```
 
-## Step 3: Pauli noise against Stim
+## Step 3: Pauli noise against Stim, and the paper's logical error rate
 
 SI1000 is Pauli noise, so Maestro samples it on Pauli frames, and Stim samples
 the same circuit as an independent check. For Pauli noise alone, Stim is as
 fast or faster (see [Performance](../guide/performance.md)); the check is here
-to show that the iSWAP gates run correctly.
+to show that the circuit runs correctly.
 
 ```{literalinclude} ../../examples/example_directional_code.py
 :language: python
 :start-at: backend = MaestroBackend()
-:end-before: 4. Coherent Rz drift
+:end-before: m, s = rate(
 :dedent: 4
 ```
 
 ```{literalinclude} ../_generated/example_directional_code.txt
 :language: text
 :start-at: 3. Pauli noise
-:end-before: 4. Coherent Rz drift
+:end-before: 4. Coherent iSWAP errors
 ```
 
-## Step 4: Coherent flux-phase drift on `ExtendedStabilizer` against its Pauli twirl
+The paper decodes with Tesseract's short beam, which takes about a quarter of a
+second of CPU a shot on this circuit, too slow for an example, so the
+[benchmark](../benchmarks/directional.md#the-papers-logical-error-rate) runs it.
+On 30,000 of Maestro's shots it gives a logical error probability of
+0.0115 ± 0.0006, against the paper's 0.01157 ± 0.00011 (z = −0.1). The earlier
+version of this example decoded with BP-OSD, which on the same shots fails ten
+times as often, 0.118: the decoder, more than the simulation, kept that version
+from matching the paper.
 
-Directional codes target square-grid processors with native iSWAP-family couplers
-(such as flux-tunable transmons), where residual flux-pulse detuning produces
-coherent single-qubit Z-phase offsets `Rz(θ)`. Unlike a stationary-ancilla code,
-every CPSWAP layer physically swaps data and ancilla states across the chip—so a
-single miscalibrated physical site acts as a stationary defect that seven passing
-qubit states traverse every round, and consecutive `S_DAG` and `ISWAP` gates let
-those Z rotations add in amplitude rather than probability.
+## Step 4: Coherent iSWAP errors on every coupler
 
-Here all 96 qubits keep Deltakit's `SI1000(p=0.0004)` Pauli noise, while two
-miscalibrated grid sites—`(1, 4)` and `(5, 12)` (marked with crimson stars on the
-grid below, right on the highlighted ancilla walk)—apply a coherent rotation
-`Rz(θ = 0.28)` after every gate touching them. Neither Stim (Clifford-only), a
-statevector (`2^96` amplitudes), nor a 1D MPS (on a twisted `6 × 16` 2D torus)
-can run this circuit directly; Maestro's pruned `ExtendedStabilizer` samples it
-at ~19 ms a shot (`tol = 1e-3`, spot-checked against `tol = 3e-4`).
+Stim runs Pauli noise: each fault is a Pauli that happens with some
+probability. Part of a real iSWAP's error is coherent instead, a small unitary
+left over after every gate. Calibrating iSWAPs on flux-tunable transmons leaves
+three kinds, each a parameter of the general fSim gate slightly off its
+target:
 
-Its exact single-gate Pauli twirl replaces each `Rz(θ)` by
-`Z_ERROR(sin²(θ/2))` (`≈ 0.01947`) after the same gates and runs on Pauli
-frames. Measured on any single gate in isolation—for example, via Randomized
-Benchmarking to calibrate a Stim noise model—both models have the exact same
-per-gate infidelity (`sin²(0.14) = 0.01947`). Both arms are also decoded
-identically with BP-OSD against the twirl's detector error model:
+- a **conditional phase** `diag(1, 1, 1, e^{−iφ})`, a phase on `|11⟩` the
+  iSWAP should not leave (fSim's φ);
+- a **residual phase** `Rz(θ)` on each qubit, a single-qubit phase the
+  calibration left uncorrected;
+- a **swap angle** a little too large, `exp(−iδ(XX + YY)/2)` (fSim's θ),
+  which the [benchmark](../benchmarks/directional.md#coherent-errors-against-their-twirls)
+  runs too, with always-on ZZ crosstalk.
+
+The script puts one of them after every one of the circuit's 1,344 iSWAPs, on
+every coupler, on top of the SI1000 noise. It sets each so that its Pauli twirl
+has probability 0.001 per iSWAP, as much as SI1000's own two-qubit noise. An
+error and its twirl have the same average gate fidelity, which is what
+randomized benchmarking measures, so a Stim model calibrated from benchmarking
+would use the twirl.
+
+`ExtendedStabilizer` runs Clifford gates and `RZ` rotations, so each error is
+written as Clifford gates around `RZ`s. The script checks each against its
+unitary when it loads, and computes its exact twirl, `|tr(P†U)|²/16` for each
+two-qubit Pauli `P`:
 
 ```{literalinclude} ../../examples/example_directional_code.py
 :language: python
-:start-at: def coherent_rz_model(
+:start-at: def error_gates(
+:end-before: def gates_unitary(
+```
+
+```{literalinclude} ../../examples/example_directional_code.py
+:language: python
+:start-at: def with_iswap_errors(
+:end-before: def coherent_detection_events(
+```
+
+With `signs="random"`, each qubit's residual phase gets its own fixed sign: a
+miscalibration that differs from qubit to qubit but not from shot to shot.
+
+The coherent circuit isn't Clifford, so Stim can't run it, a statevector would
+need 2⁹⁶ amplitudes, and its two-dimensional torus is a poor fit for a matrix
+product state. Maestro's `ExtendedStabilizer` keeps a sum of stabilizer states
+and prunes the terms whose amplitude falls below a tolerance. A sample's
+reference would include the rotations, so the script takes raw measurements and
+turns them into detection events with the Clifford circuit's converter:
+
+```{literalinclude} ../../examples/example_directional_code.py
+:language: python
+:start-at: def coherent_detection_events(
 :end-before: =============================================================================
 ```
 
 ```{literalinclude} ../../examples/example_directional_code.py
 :language: python
-:start-at: hot_qubits = qubits_at(
-:end-before: why they diverge:
+:start-at: errors = {
+:end-before: runs[label] = (c_dets, t_dets)
 :dedent: 4
 ```
 
-### Why a Pauli noise model misses the circuit-level error rate
-
-Although the two models match on every individual gate, a Pauli model treats
-back-to-back gate errors as independent coin flips (`p + p = 2p`), whereas
-coherent rotations carry a phase sign. Across consecutive `Z`-commuting gates
-(`S_DAG` followed immediately by `ISWAP` in every layer), the rotation *angles*
-add before squaring (`2θ` gives roughly `4p` instead of `2p`). As a result,
-coherent drift fires **~47% more detection events** than its Pauli twirl across
-every syndrome time slice (`t = 0..4`) and drives **nearly double the BP-OSD
-logical error rate** (`1.91×`) across the 12 logical qubits.
-
-Simply inflating the Pauli error rate does not fix the approximation either:
-fitting a stronger Pauli channel to match coherent detection-event counts
-distorts multi-fault correlations and mispredicts distance scaling `Λ` in the
-opposite direction (see [Not a stronger Pauli
-twirl](../benchmarks/coherent.md#not-a-stronger-pauli-twirl)). If the hardware
-actively runs Randomized Compiling around every layer, physical twirling
-converts coherent drift into its Pauli twirl and a Clifford simulator is
-sufficient; without perfect twirling, any Pauli model calibrated from per-gate
-fidelities systematically underpredicts the error rate on moving-qubit qLDPC
-circuits.
-
-BP-OSD (`osd0`) is a simpler decoder than the Tesseract decoder the paper uses,
-so compare the coherent simulation against its matched Pauli twirl here rather
-than against the paper's threshold curves.
-
 ```{literalinclude} ../_generated/example_directional_code.txt
 :language: text
-:start-at: 4. Coherent Rz drift
+:start-at: 4. Coherent iSWAP errors
 :end-before: ===
 ```
 
 ```{figure} ../_generated/directional_code.png
-:alt: Left, the 6 by 16 square grid of the 96-qubit N2E3N2 directional code showing one ancilla's 7-step nearest-neighbor walk in blue arrows, its 7 measured data qubits in orange, and two miscalibrated physical Rz sites in crimson stars (one directly on the walk at (5, 12)). Right top, detection-event rate across time slices t=0 to t=4 showing coherent Rz drift on ExtendedStabilizer sitting roughly 40 to 50 percent above its exact Pauli twirl across every round. Right bottom, the coherent divided by Pauli twirl ratio (±2σ), remaining well above 1.0 (around 1.3 to 1.55) across all five time slices.
+:alt: Left, the 6 by 16 grid of the 96-qubit N2E3N2 directional code, showing one ancilla's seven-step walk north, north, east, east, east, north, north, and the seven data qubits of its weight-7 X check. Right, for each detector round, the detection rate with coherent iSWAP errors on ExtendedStabilizer divided by the rate with their Pauli twirls on Stim, with two-standard-error bars, for a conditional phase, a residual phase of one sign, and a residual phase of random signs; the dotted line at 1 marks where the twirl would be right.
 
-Left: the 96-qubit `[[48,12,4]]` N2E3N2 square grid showing one ancilla's 7-step
-nearest-neighbor walk (`N, N, E, E, E, N, N`), its weight-7 X stabiliser
-support, and the two physical sites with coherent `Rz(θ)` drift (`(1, 4)` and
-`(5, 12)`). Right: round-by-round detection rates and `coherent ÷ twirl` ratio
-(`±2σ`) from the live `ExtendedStabilizer` and Pauli-frame runs above.
+Left: the 96-qubit `[[48,12,4]]` N2E3N2 grid, one ancilla's walk
+(`N, N, E, E, E, N, N`) and the support of its weight-7 X check. Right: the
+detection rate in each round with each coherent error, divided by the rate
+with its Pauli twirl (`±2σ`), from the runs above.
 ```
+
+### Why the twirl falls short
+
+An iSWAP moves a qubit's state to its neighbour, and a Z rotation moves with
+it: iSWAP (Z ⊗ I) iSWAP† = I ⊗ Z. In the authors' circuit, iSWAPs that point
+the same way follow one another with no gate between them, two or three in a
+row, and each state moves one step with each. So along each run the residual
+phases a state picks up add up in angle: k rotations by θ make one rotation by
+kθ, which errs with probability sin²(kθ/2), growing as k². The twirl replaces
+each rotation with a fault of probability sin²(θ/2), and k of them grow only as
+k. The `SQRT_X` gates at each turn end a run. The conditional phase includes a
+Z rotation on each qubit, which adds up the same way.
+
+With random signs, the angles add like a random walk. The square of a sum of k
+rotations by ±θ is kθ² on average, as for the twirl, and the twirl is right on
+average.
+
+So the same gate fidelity can give a Pauli model that is right or one that
+falls short. What decides it is whether the coherent errors keep one sign
+across the couplers a state passes through, and a gate's fidelity doesn't show
+that. Randomized compiling randomizes the signs, and then the twirl is right.
+Without it, a Pauli model calibrated to gate fidelities undercounts these
+errors, and only a simulation that keeps their phases shows by how much. The
+[benchmark](../benchmarks/directional.md#coherent-errors-against-their-twirls)
+runs each error on 2,000 shots:
+
+- over SI1000 alone, the one-sign residual phase adds 3.2 times the detection
+  events its twirl adds, and the conditional phase 1.9 times;
+- the swap angle goes the other way: it adds 0.73 times what its twirl adds,
+  so no single factor fixes a twirl;
+- with an error after every one of the 1,344 iSWAPs, a shot takes 0.15 to
+  2.7 s on one thread.
 
 ## Key takeaways
 
-- A circuit built straight from a paper's construction, with no Deltakit code
-  class, runs through `MaestroBackend` like Deltakit's own circuits, with
-  Deltakit's noise models.
-- Each iSWAP-family gate gets its `NoiseModel` noise once, after the whole
-  gate, as a native gate would (see [Supported circuits](../guide/supported.md)).
-- On a 96-qubit twisted-torus directional code—past statevector and 1D MPS
-  limits—Maestro's pruned `ExtendedStabilizer` captures coherent phase
-  accumulation across `S_DAG`/`ISWAP` swap layers that Stim's Pauli twirl misses
-  by ~47% in detections and nearly 2× in BP-OSD logical errors.
+- The authors' published iSWAP circuit runs on Maestro unchanged, with
+  Deltakit's SI1000 noise, and with the paper's decoder it reproduces the
+  paper's logical error rate.
+- Coherent errors on all 1,344 iSWAPs of a 96-qubit qLDPC circuit run on
+  Maestro's pruned `ExtendedStabilizer`. Stim can run only their twirls.
+- Phase errors with the same gate fidelity as their twirls give more
+  detection events when they keep one sign, and the same or fewer when their
+  signs are random. A swap-angle error gives fewer. A Pauli model calibrated
+  to gate fidelities is right only if the hardware's coherent errors are
+  randomized.
 - **Next:** [Extended stabilizer beyond a statevector](extended_stabilizer.md)
-  validates `ExtendedStabilizer` amplitude pruning against exact `Statevector` on
-  `d=3` and scales uniform mixed Pauli + coherent noise to `d=5`.
+  validates `ExtendedStabilizer`'s pruning against an exact statevector on the
+  `d=3` surface code.
 
 ---
 

@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 """
-Directional Codes — a qLDPC code on a square grid, run with iSWAP gates
-========================================================================
+Directional Codes — a qLDPC code on a square grid of iSWAP couplers
+===================================================================
 
 Directional codes (Gehér, Byfield and Ruban, Nat. Commun. 2026,
 https://doi.org/10.1038/s41467-026-79572-9) are qLDPC codes whose syndrome
@@ -13,31 +13,21 @@ swaps the two, so each layer moves every ancilla one step and the next layer
 pairs it with a data qubit it has not met. Seven layers, north, north, east,
 east, east, north, north, measure stabilisers of weight 7.
 
-This example builds the smallest code the paper benchmarks, the rotated N2E3N2
-code [[48,12,4]] on 96 qubits, from the paper's construction, and runs it on
-Maestro:
+This example takes the smallest code the paper benchmarks, the rotated N2E3N2
+code [[48,12,4]] on 96 qubits, and runs it on Maestro:
 
-    1. The code: its CPSWAP syndrome-extraction circuit on a twisted torus, a
-       4-round Z-basis memory, with detectors and observables checked to be
-       deterministic.
-    2. The iSWAP circuit: CXSWAP and CZSWAP rewritten in Stim as iSWAP with
-       single-qubit Cliffords, and Deltakit's SI1000 noise added.
+    1. The code, built from the paper's construction, checked against the
+       authors' published check matrices.
+    2. The authors' own iSWAP circuit, from the paper's data: Deltakit's SI1000
+       noise on its gates gives back exactly the authors' noisy circuit.
     3. Pauli noise on Maestro's Pauli frames, against Stim as a correctness
-       check.
-    4. Coherent flux-phase drift (``Rz(theta)``) on two miscalibrated grid sites,
-       run on Maestro's pruned ``ExtendedStabilizer`` (96 qubits on a twisted
-       torus, past statevector and 1D MPS limits) against its exact single-gate
-       Pauli twirl, decoded alike with BP-OSD from ``ldpc``. Both models have the
-       exact same per-gate infidelity ``sin^2(theta/2)`` (what single-gate
-       Randomized Benchmarking extracts), yet Pauli noise adds probabilities
-       (``p + p = 2p``) while coherent drift adds amplitudes across consecutive
-       Z-commuting ``S_DAG`` and ``ISWAP`` gates (giving roughly ``4p``) — so
-       without hardware Randomized Compiling, any Pauli model calibrated from
-       per-gate fidelities underpredicts both detections and logical failures.
-
-Deltakit enters only for the noise: its ``QPU.compile_circuit`` to an ISWAP gate
-set (Deltakit 0.10.2) gave this circuit non-deterministic detectors, so the
-gates are rewritten in Stim, with identities checked against Stim's tableaux.
+       check. With the paper's decoder, these shots reproduce the paper's
+       logical error rate (benchmarks/directional.py).
+    4. Coherent iSWAP errors on every coupler, on Maestro's pruned
+       ExtendedStabilizer, against their exact Pauli twirls on Stim: a
+       conditional phase, and a leftover single-qubit phase with one sign and
+       with random signs. Each has the same error rate per gate as its twirl;
+       they differ only where the coherent errors of successive gates add up.
 
 Usage:
     pip install -e ".[examples]"    # from the project root (deltakit-maestro/)
@@ -51,8 +41,8 @@ try:  # Deltakit 0.9 on reads its own Stim fork
     from deltakit_stim import Circuit as DeltakitStimCircuit
 except ImportError:  # Deltakit 0.8 reads Stim
     from stim import Circuit as DeltakitStimCircuit
+import deltakit.circuit.gates as deltakit_gates
 from deltakit.circuit import Circuit
-from deltakit.circuit.gates import ISWAP, S_DAG, H
 from deltakit.explorer.qpu import QPU, NativeGateSetAndTimes, SI1000Noise
 
 # isort: split
@@ -61,14 +51,14 @@ import itertools
 import math
 import os
 from collections import Counter
+from pathlib import Path
 
 import maestro
+import networkx as nx
 import numpy as np
-import scipy.sparse
 import sinter
 import stim
-from ldpc import BpOsdDecoder
-from maestro.sinter import MaestroCompiledSampler
+from maestro.sinter import MaestroCompiledSampler, NonCliffordTaskCircuit
 
 from deltakit_maestro import MaestroBackend, to_stim
 
@@ -78,33 +68,32 @@ from deltakit_maestro import MaestroBackend, to_stim
 
 ALPHA, BETA, D = 2, 3, 4  # the rotated N2E3N2 code of distance 4: [[48,12,4]]
 ROUNDS = D
-P = 0.0004  # SI1000 Pauli background strength across all 96 qubits
-# Two miscalibrated physical grid sites with coherent dynamical Z-phase drift Rz(theta)
-# after every gate touching them ((5, 12) lies on the highlighted N2E3N2 walk).
-HOT_COORDS = ((1, 4), (5, 12))
-RZ_THETA = 0.28  # ~16 deg; single-gate twirl probability sin^2(theta/2) ~= 0.0195
+P = 0.001  # SI1000 strength: the lowest physical error rate the paper benchmarks
+# The authors' circuit and check matrices, from the paper's data (CC BY 4.0;
+# see examples/data/directional_codes/README.md).
+DATA = Path(__file__).resolve().parent / "data" / "directional_codes"
+AUTHORS_CIRCUIT = DATA / "d4_r4_p-3_0_bX_v1=12_0_v2=6_8_LAYOUT1.stim"
+AUTHORS_HX = DATA / "NNEEENN_d4_v1=12_0_v2=6_8_Hx.txt"
+AUTHORS_HZ = DATA / "NNEEENN_d4_v1=12_0_v2=6_8_Hz.txt"
+# Each coherent error is set so that its Pauli twirl has probability TWIRLED
+# per iSWAP, as much as SI1000's two-qubit depolarizing noise.
+TWIRLED = P
+CPHASE = math.acos(1 - 8 * TWIRLED / 3)  # conditional phase: twirl (3/8)(1 - cos phi)
+RESIDUAL = 2 * math.asin(math.sqrt(1 - math.sqrt(1 - TWIRLED)))  # Rz on each qubit
 TOLERANCE = 1e-3  # ExtendedStabilizer amplitude pruning tolerance
-TOLERANCE_CHECK = 3e-4  # tighter tolerance spot-check
 SHOTS_PAULI = 100_000  # Pauli frames and Stim are fast
-SHOTS_COHERENT = 1_500  # ExtendedStabilizer on 96 qubits, ~19 ms a shot here
-SHOTS_CHECK = 300  # spot-check at TOLERANCE_CHECK
-SHOTS_TWIRL = 100_000  # exact single-gate Pauli twirl on Pauli frames
-SHOTS_DECODED = 1_500  # per arm; BP-OSD takes ~10-15 ms a shot here
+SHOTS_COHERENT = 60  # ExtendedStabilizer: about 0.2 to 1 s a shot here
+SHOTS_TWIRL = 100_000
 SEED = 1
-
-# CXSWAP a b = H b; S_DAG a b; ISWAP a b; H a  and  CZSWAP a b = S_DAG a b; ISWAP a b
-assert stim.Circuit("H 1\nS_DAG 0 1\nISWAP 0 1\nH 0").to_tableau() == stim.Tableau.from_named_gate(
-    "CXSWAP"
-)
-assert stim.Circuit("S_DAG 0 1\nISWAP 0 1").to_tableau() == stim.Tableau.from_named_gate("CZSWAP")
-
 
 # =============================================================================
 # THE CODE
 # =============================================================================
 
 
-def directional_code(alpha: int, beta: int, d: int, rounds: int) -> tuple[stim.Circuit, int, int]:
+def directional_code(
+    alpha: int, beta: int, d: int, rounds: int
+) -> tuple[stim.Circuit, dict[bool, np.ndarray]]:
     """Z-basis memory of the rotated N^alpha E^beta N^alpha code, as a noiseless CPSWAP circuit.
 
     Data and ancilla qubits alternate like a chequerboard on the torus that
@@ -115,7 +104,7 @@ def directional_code(alpha: int, beta: int, d: int, rounds: int) -> tuple[stim.C
     ancillas in X. The ancillas move with every layer and the data qubits the
     other way, so stabilisers are matched across rounds by the data they touch.
 
-    Returns the circuit, the number of data qubits and of logical qubits.
+    Returns the circuit and the X (True) and Z (False) check matrices.
     """
     width, height = beta * d // 2, 2 * alpha * d  # (width, alpha*d), (0, height) span v1, v2
 
@@ -192,7 +181,7 @@ def directional_code(alpha: int, beta: int, d: int, rounds: int) -> tuple[stim.C
     for i, v in enumerate(logicals):
         targets = [stim.target_rec(data_record[data[j]] - measured) for j in np.nonzero(v)[0]]
         circuit.append("OBSERVABLE_INCLUDE", targets, i)
-    return circuit, len(data), len(logicals)
+    return circuit, checks
 
 
 def row_reduce(m: np.ndarray) -> tuple[np.ndarray, list[int]]:
@@ -231,175 +220,238 @@ def z_logicals(x_checks: np.ndarray, z_checks: np.ndarray) -> list[np.ndarray]:
     return logicals
 
 
+def tanner_graph(x_checks: np.ndarray, z_checks: np.ndarray) -> nx.Graph:
+    """Data qubits joined to the X and Z checks that act on them."""
+    graph = nx.Graph()
+    graph.add_nodes_from((("data", j), {"kind": "data"}) for j in range(x_checks.shape[1]))
+    for kind, checks in (("X", x_checks), ("Z", z_checks)):
+        for i, row in enumerate(checks):
+            graph.add_node((kind, i), kind=kind)
+            graph.add_edges_from(((kind, i), ("data", j)) for j in np.nonzero(row)[0])
+    return graph
+
+
+def same_code(checks: dict[bool, np.ndarray], hx: np.ndarray, hz: np.ndarray) -> bool:
+    """Whether two CSS codes are the same up to relabelling qubits and checks.
+
+    VF2++ takes milliseconds here; networkx's default VF2 search doesn't finish
+    on these symmetric graphs."""
+    return nx.vf2pp_is_isomorphic(
+        tanner_graph(checks[True], checks[False]), tanner_graph(hx, hz), node_label="kind"
+    )
+
+
 # =============================================================================
-# THE iSWAP CIRCUIT
+# THE AUTHORS' iSWAP CIRCUIT, WITH DELTAKIT'S NOISE
 # =============================================================================
-
-
-def to_iswap(circuit: stim.Circuit) -> stim.Circuit:
-    """CXSWAP and CZSWAP as iSWAP with single-qubit Cliffords, and X-basis resets
-    and measurements as Z-basis ones with H, one kind of gate a moment.
-
-    ``directional_code`` puts each layer's CXSWAP before its CZSWAP, so the two
-    become one layer of iSWAPs: H on the CXSWAP targets, S_DAG on every qubit
-    of the layer, ISWAP, then H on the CXSWAP controls.
-    """
-    out = stim.Circuit()
-    cx_pairs = []
-    for inst in circuit:
-        name, targets = inst.name, [t.value for t in inst.targets_copy()]
-        if name == "CXSWAP":
-            cx_pairs = targets
-        elif name == "CZSWAP":
-            pairs = cx_pairs + targets
-            out.append("H", cx_pairs[1::2])
-            out.append("TICK")
-            out.append("S_DAG", pairs)
-            out.append("TICK")
-            out.append("ISWAP", pairs)
-            out.append("TICK")
-            out.append("H", cx_pairs[::2])
-        elif name == "RX":
-            out.append("R", targets)
-            out.append("TICK")
-            out.append("H", targets)
-        elif name == "MX":
-            out.append("H", targets)
-            out.append("TICK")
-            out.append("M", targets)
-        else:
-            out.append(inst)
-    return out
 
 
 def with_si1000(circuit: stim.Circuit, p: float) -> stim.Circuit:
-    """``circuit`` with Deltakit's SI1000(p) noise, on a QPU whose gates are
-    those the circuit uses."""
+    """``circuit`` with Deltakit's SI1000(p) noise, on a QPU whose native gates
+    are the circuit's own."""
     # From Deltakit 0.9, Circuit.from_stim_circuit reads Deltakit's Stim fork;
     # given a stim.Circuit it returns an empty circuit.
     deltakit_circuit = Circuit.from_stim_circuit(DeltakitStimCircuit(str(circuit)))
+    used = {inst.name for inst in circuit.flattened() if stim.gate_data(inst.name).is_unitary}
     gates = NativeGateSetAndTimes(
-        one_qubit_gates=dict.fromkeys([H, S_DAG], 1.0), two_qubit_gates={ISWAP: 1.0}
+        one_qubit_gates={
+            getattr(deltakit_gates, g): 1.0 for g in used if stim.gate_data(g).is_single_qubit_gate
+        },
+        two_qubit_gates={
+            getattr(deltakit_gates, g): 1.0 for g in used if stim.gate_data(g).is_two_qubit_gate
+        },
     )
     qpu = QPU(deltakit_circuit.qubits, native_gates_and_times=gates, noise_model=SI1000Noise(p=p))
     return to_stim(qpu.add_noise_to_circuit(deltakit_circuit))
 
 
+def load_matrix(path: Path) -> np.ndarray:
+    return np.loadtxt(path, dtype=np.uint8, ndmin=2)
+
+
 # =============================================================================
-# COHERENT FLUX-PHASE DRIFT & ITS EXACT PAULI TWIRL
+# COHERENT iSWAP ERRORS & THEIR EXACT PAULI TWIRLS
 # =============================================================================
 
+_I, _X, _Y, _Z = (
+    np.eye(2),
+    np.array([[0, 1], [1, 0]]),
+    np.array([[0, -1j], [1j, 0]]),
+    np.diag([1, -1]),
+)
+_ONE_QUBIT = {
+    "H": np.array([[1, 1], [1, -1]]) / math.sqrt(2),
+    "S": np.diag([1, 1j]),
+    "S_DAG": np.diag([1, -1j]),
+}
 
-def qubits_at(circuit: stim.Circuit, coords_xy: tuple[tuple[int, int], ...]) -> list[int]:
-    """Map ``(x, y)`` lattice coordinates to their Stim qubit indices."""
-    by_xy = {
-        tuple(int(v) for v in xy): q for q, xy in circuit.get_final_qubit_coordinates().items()
-    }
-    return [by_xy[xy] for xy in coords_xy]
+
+def _rz(angle: float) -> np.ndarray:
+    return np.diag([np.exp(-0.5j * angle), np.exp(0.5j * angle)])
 
 
-def coherent_rz_model(hot_qubits: list[int], theta: float) -> maestro.NoiseModel:
-    """Coherent ``Rz(theta)`` drift after every gate touching ``hot_qubits``.
+def error_gates(kind: str, angle: float) -> tuple[list[tuple[str, float | None, str]], np.ndarray]:
+    """One coherent error after an iSWAP on qubits a and b: its gates, in time
+    order, as ``(gate, angle, qubits)``, and its two-qubit unitary.
 
-    Maestro executes the circuit's in-place ``SI1000`` Pauli noise across all 96
-    qubits natively and composes this ``NoiseModel`` rotation on the hot sites.
+    ``conditional_phase``  diag(1, 1, 1, e^{-i angle}): the leftover phase on |11>
+                           of a flux-tuned iSWAP (fSim's phi)
+    ``residual_phase``     Rz(angle) on each qubit: a single-qubit phase the
+                           iSWAP's calibration left uncorrected
+    ``swap_angle``         exp(-i angle (XX + YY) / 2): an iSWAP that swaps a
+                           little too far (fSim's theta)
+    ``zz``                 exp(-i angle ZZ / 2): an always-on ZZ coupling over
+                           one moment (benchmarks/directional.py places it)
     """
-    nm = maestro.NoiseModel()
-    for q in hot_qubits:
-        nm.set_coherent_rotation(q, rx=0.0, ry=0.0, rz=theta)
-    return nm
+    zz = [("CX", None, "ab"), ("RZ", angle, "b"), ("CX", None, "ab")]
+    if kind == "conditional_phase":
+        gates = [
+            ("RZ", -angle / 2, "ab"),
+            ("CX", None, "ab"),
+            ("RZ", angle / 2, "b"),
+            ("CX", None, "ab"),
+        ]
+        unitary = np.diag([1, 1, 1, np.exp(-1j * angle)])
+    elif kind == "residual_phase":
+        gates = [("RZ", angle, "ab")]
+        unitary = np.kron(_rz(angle), _rz(angle))
+    elif kind == "swap_angle":  # XX then YY rotation, each a ZZ rotation in another basis
+        gates = [("H", None, "ab"), *zz, ("H", None, "ab")] + [
+            ("S_DAG", None, "ab"),
+            ("H", None, "ab"),
+            *zz,
+            ("H", None, "ab"),
+            ("S", None, "ab"),
+        ]
+        xx_yy = np.kron(_X, _X) + np.kron(_Y, _Y)  # eigenvalues 0, 0, ±2
+        w, v = np.linalg.eigh(xx_yy)
+        unitary = v @ np.diag(np.exp(-0.5j * angle * w)) @ v.conj().T
+    elif kind == "zz":
+        gates = zz
+        unitary = np.diag(np.exp(-0.5j * angle * np.array([1, -1, -1, 1])))
+    else:
+        raise ValueError(kind)
+    return gates, unitary
 
 
-def with_coherent_rz_twirl(
-    circuit: stim.Circuit, hot_qubits: list[int], theta: float
-) -> stim.Circuit:
-    """Insert the exact single-gate Pauli twirl ``Z_ERROR(sin^2(theta/2))`` after
-    every unitary gate touching ``hot_qubits``.
-
-    Measured on any single gate in isolation, ``Rz(theta)`` and
-    ``Z_ERROR(sin^2(theta/2))`` have identical process infidelity; they diverge
-    only across multi-gate sequences where coherent phases interfere.
-    """
-    pz = math.sin(theta / 2) ** 2
-    hot = set(hot_qubits)
-    out = stim.Circuit()
-    for inst in circuit.flattened():
-        name, targets, args = inst.name, inst.targets_copy(), inst.gate_args_copy()
-        gate = stim.gate_data(name)
-        if not gate.is_unitary or name in ("I", "II"):
-            out.append(inst)
+def gates_unitary(gates: list[tuple[str, float | None, str]]) -> np.ndarray:
+    """The two-qubit unitary of ``error_gates``' gate list (qubit a first)."""
+    cx = np.array([[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 0, 1], [0, 0, 1, 0]])
+    total = np.eye(4, dtype=complex)
+    for name, angle, qubits in gates:
+        if name == "CX":
+            total = cx @ total
             continue
-        arity = 2 if gate.is_two_qubit_gate else 1
-        for i in range(0, len(targets), arity):
-            group = targets[i : i + arity]
-            out.append(name, group, args)
-            touched = [t for t in group if t.value in hot]
-            if touched:
-                out.append("Z_ERROR", touched, pz)
-    return out
+        one = _rz(angle) if name == "RZ" else _ONE_QUBIT[name]
+        for q in qubits:
+            total = (np.kron(one, _I) if q == "a" else np.kron(_I, one)) @ total
+    return total
 
 
-def coherent_sampler(
-    circuit: stim.Circuit,
-    dem: stim.DetectorErrorModel,
-    hot_qubits: list[int],
-    theta: float,
-    tolerance: float,
-    seed: int,
-) -> MaestroCompiledSampler:
-    """Compile a pruned ``ExtendedStabilizer`` sampler for ``circuit`` + ``Rz`` drift."""
-    ext_backend = MaestroBackend(
+def pauli_twirl(unitary: np.ndarray) -> dict[str, float]:
+    """The exact Pauli twirl of a two-qubit unitary: the probability of each
+    two-qubit Pauli, |tr(P U)|^2 / 16."""
+    paulis = {"I": _I, "X": _X, "Y": _Y, "Z": _Z}
+    return {
+        a + b: abs(np.trace(np.kron(paulis[a], paulis[b]).conj().T @ unitary) / 4) ** 2
+        for a, b in itertools.product("IXYZ", repeat=2)
+    }
+
+
+# The decompositions are checked against their unitaries when the script loads,
+# up to a global phase, and the twirls of the errors used here against TWIRLED.
+for _kind in ("conditional_phase", "residual_phase", "swap_angle", "zz"):
+    _gates, _target = error_gates(_kind, 0.1)
+    _built = gates_unitary(_gates)
+    _phase = np.vdot(_target.flatten(), _built.flatten())
+    assert np.allclose(_built, _phase / abs(_phase) * _target), _kind
+for _kind, _angle in (("conditional_phase", CPHASE), ("residual_phase", RESIDUAL)):
+    assert math.isclose(1 - pauli_twirl(error_gates(_kind, _angle)[1])["II"], TWIRLED, rel_tol=1e-6)
+
+
+def twirl_channel(kind: str, angle: float) -> list[float]:
+    """``PAULI_CHANNEL_2`` arguments for the exact twirl of an ``error_gates`` error."""
+    probabilities = pauli_twirl(error_gates(kind, angle)[1])
+    return [probabilities[a + b] for a, b in itertools.product("IXYZ", repeat=2)][1:]
+
+
+def error_text(kind: str, angle: float, a: int, b: int, flip: bool = False) -> list[str]:
+    """Maestro extended-circuit lines for one ``error_gates`` error on (a, b);
+    ``flip`` gives it ``-angle``. Its Clifford gates are noiseless: the circuit's
+    noise is all in its Pauli channels, and no ``NoiseModel`` is passed."""
+    lines = []
+    for name, theta, qubits in error_gates(kind, -angle if flip else angle)[0]:
+        if name == "CX":
+            lines.append(f"CX {a} {b}")
+        else:
+            targets = " ".join(str(a if c == "a" else b) for c in qubits)
+            lines.append(
+                f"{name}({theta!r}) {targets}" if theta is not None else f"{name} {targets}"
+            )
+    return lines
+
+
+def with_iswap_errors(
+    circuit: stim.Circuit, kind: str, angle: float, signs: str = "same", seed: int = 0
+) -> tuple[str, stim.Circuit]:
+    """``circuit`` with a coherent error after every iSWAP, and with its twirl.
+
+    Returns Maestro's extended circuit text, whose ``RZ(angle)`` gates are
+    non-Clifford, and a Stim circuit with each error's exact Pauli twirl
+    (``PAULI_CHANNEL_2``) in its place. ``signs='same'`` gives every error
+    ``+angle``; ``'random'`` draws a fixed sign once per qubit
+    (``residual_phase``) or per coupler (the two-qubit errors).
+    """
+    twirl_args = twirl_channel(kind, angle)
+    rng = np.random.default_rng(seed)
+    sign: dict = {}
+
+    def flipped(key) -> bool:
+        return signs == "random" and sign.setdefault(key, bool(rng.random() < 0.5))
+
+    extended, twirled = [], stim.Circuit()
+    for inst in circuit.flattened():
+        extended.append(str(inst))
+        twirled.append(inst)
+        if inst.name == "ISWAP":
+            for group in inst.target_groups():
+                a, b = (t.value for t in group)
+                if kind == "residual_phase":  # a sign of its own for each qubit
+                    for q in (a, b):
+                        extended += [f"RZ({-angle if flipped(q) else angle!r}) {q}"]
+                else:
+                    extended += error_text(kind, angle, a, b, flipped((min(a, b), max(a, b))))
+                twirled.append("PAULI_CHANNEL_2", [a, b], twirl_args)
+    return "\n".join(extended), twirled
+
+
+def coherent_detection_events(
+    extended: str, clifford: stim.Circuit, shots: int, tolerance: float, seed: int
+) -> tuple[np.ndarray, np.ndarray]:
+    """Sample the extended circuit on Maestro's pruned ``ExtendedStabilizer``.
+
+    The rotations are errors, so detection events are taken against the
+    noiseless Clifford circuit, with Stim's converter for ``clifford``.
+    """
+    config = MaestroBackend(
         simulation_type=maestro.SimulationType.ExtendedStabilizer,
         extended_stabilizer_amplitude_tolerance=tolerance,
-    )
-    return MaestroCompiledSampler(
-        sinter.Task(circuit=circuit, detector_error_model=dem),
-        noise_model=coherent_rz_model(hot_qubits, theta),
-        config=ext_backend.config_for("coherent"),
+    ).config_for("coherent")
+    sampler = MaestroCompiledSampler(
+        sinter.Task(circuit=NonCliffordTaskCircuit(extended)),
+        config=config,
         decoder="vacuous",
         seed=seed,
     )
+    measurements = sampler.sample_measurements(shots)
+    return clifford.compile_m2d_converter().convert(
+        measurements=measurements, separate_observables=True
+    )
 
 
 # =============================================================================
-# DECODING
+# STATISTICS
 # =============================================================================
-
-
-class BpOsd:
-    """BP-OSD on a detector error model: one column per error, one row per detector."""
-
-    def __init__(self, dem: stim.DetectorErrorModel):
-        checks, observables, priors = [], [], []
-        for inst in dem.flattened():
-            if inst.type != "error":
-                continue
-            column = len(priors)
-            priors.append(inst.args_copy()[0])
-            for t in inst.targets_copy():
-                if t.is_relative_detector_id():
-                    checks.append((t.val, column))
-                elif t.is_logical_observable_id():
-                    observables.append((t.val, column))
-        self.checks = _matrix(checks, (dem.num_detectors, len(priors)))
-        self.observables = _matrix(observables, (dem.num_observables, len(priors)))
-        self.decoder = BpOsdDecoder(
-            self.checks,
-            error_channel=priors,
-            max_iter=30,
-            bp_method="product_sum",
-            osd_method="osd0",
-        )
-
-    def fails(self, dets: np.ndarray, obs: np.ndarray) -> np.ndarray:
-        errors = np.array([self.decoder.decode(d.astype(np.uint8)) for d in dets])
-        predicted = (errors @ self.observables.T) % 2
-        return np.any(predicted != obs, axis=1)
-
-
-def _matrix(entries, shape) -> scipy.sparse.csc_matrix:
-    rows, cols = zip(*entries) if entries else ((), ())
-    return scipy.sparse.csc_matrix((np.ones(len(rows), dtype=np.uint8), (rows, cols)), shape=shape)
 
 
 def rate(values: np.ndarray) -> tuple[float, float]:
@@ -411,6 +463,14 @@ def z_score(a: tuple[float, float], b: tuple[float, float]) -> float:
     return (a[0] - b[0]) / np.hypot(a[1], b[1])
 
 
+def by_round(circuit: stim.Circuit) -> dict[int, list[int]]:
+    """Detector indices by detector time coordinate."""
+    rounds: dict[int, list[int]] = {}
+    for i, c in circuit.get_detector_coordinates().items():
+        rounds.setdefault(int(c[-1]), []).append(i)
+    return dict(sorted(rounds.items()))
+
+
 # =============================================================================
 # FIGURE (OPTIONAL: pass --plot PATH or set DIRECTIONAL_CODE_PLOT)
 # =============================================================================
@@ -418,16 +478,7 @@ def z_score(a: tuple[float, float], b: tuple[float, float]) -> float:
 
 def _example_walk(
     alpha: int, beta: int, d: int, start: tuple[int, int] = (2, 9)
-) -> tuple[
-    int,
-    int,
-    list[tuple[int, int]],
-    list[int],
-    list[int],
-    dict[int, bool],
-    list[tuple[int, int]],
-    list[tuple[int, int]],
-]:
+) -> tuple[int, int, list, list, list, dict, list, list]:
     """Lattice geometry, one N^alpha E^beta N^alpha ancilla trajectory, and its data support."""
     width, height = beta * d // 2, 2 * alpha * d
 
@@ -462,21 +513,15 @@ def _example_walk(
     return width, height, coords, data, ancillas, x_type, path, [coords[s] for s in support]
 
 
-def save_figure(
-    path: str,
-    noisy: stim.Circuit,
-    c_dets: np.ndarray,
-    t_dets: np.ndarray,
-) -> None:
-    """Save a two-part summary figure: N2E3N2 grid walk and per-round coherent vs. twirl."""
+def save_figure(path: str, noisy: stim.Circuit, runs: dict) -> None:
+    """Save the N2E3N2 grid walk and the coherent-to-twirl detection ratio by round."""
     import matplotlib
 
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    blue, orange, aqua, crimson = "#2a78d6", "#eb6834", "#1baf7a", "#c82849"
+    blue, orange, aqua, ink_3 = "#2a78d6", "#eb6834", "#1baf7a", "#9e9c96"
     ink, ink_2, grid, surface = "#0b0b0b", "#52514e", "#e4e3de", "#fcfcfb"
-
     plt.rcParams.update(
         {
             "figure.dpi": 110,
@@ -504,58 +549,41 @@ def save_figure(
             "errorbar.capsize": 0,
         }
     )
-
     fig = plt.figure(figsize=(10.5, 4.8), layout="constrained")
-    gs = fig.add_gridspec(2, 2, width_ratios=[0.78, 1.32], height_ratios=[1.0, 1.0])
-    ax_grid = fig.add_subplot(gs[:, 0])
-    ax_rate = fig.add_subplot(gs[0, 1])
-    ax_ratio = fig.add_subplot(gs[1, 1], sharex=ax_rate)
+    gs = fig.add_gridspec(1, 2, width_ratios=[0.78, 1.32])
+    ax_grid = fig.add_subplot(gs[0, 0])
+    ax_ratio = fig.add_subplot(gs[0, 1])
 
-    # Left panel: 6x16 square grid (96 qubits) with one N2E3N2 walk and its weight-7 support.
+    # Left: the 6x16 grid (96 qubits), one N2E3N2 walk and its weight-7 support.
     width, height, coords, data, ancillas, x_type, walk, support_xy = _example_walk(ALPHA, BETA, D)
     ax_grid.grid(False)
     for x in range(width):
         ax_grid.plot([x, x], [0, height - 1], color=grid, linewidth=0.9, zorder=1)
     for y in range(height):
         ax_grid.plot([0, width - 1], [y, y], color=grid, linewidth=0.9, zorder=1)
-
     support_set = set(support_xy)
     other_data = [coords[q] for q in data if coords[q] not in support_set]
-    x_anc = [coords[a] for a in ancillas if x_type[a]]
-    z_anc = [coords[a] for a in ancillas if not x_type[a]]
-
     ax_grid.scatter(
-        [p[0] for p in other_data],
-        [p[1] for p in other_data],
+        *zip(*other_data),
         s=26,
         facecolors=surface,
-        edgecolors="#9e9c96",
+        edgecolors=ink_3,
         linewidths=1.0,
         zorder=2,
         label="data qubit (48)",
     )
+    for marker, kind in (("s", True), ("^", False)):
+        ax_grid.scatter(
+            *zip(*[coords[a] for a in ancillas if x_type[a] == kind]),
+            s=22,
+            marker=marker,
+            facecolors="#d8d6cf",
+            edgecolors="none",
+            zorder=2,
+            label="X / Z ancilla (48)" if kind else None,
+        )
     ax_grid.scatter(
-        [p[0] for p in x_anc],
-        [p[1] for p in x_anc],
-        s=22,
-        marker="s",
-        facecolors="#d8d6cf",
-        edgecolors="none",
-        zorder=2,
-        label="X / Z ancilla (48)",
-    )
-    ax_grid.scatter(
-        [p[0] for p in z_anc],
-        [p[1] for p in z_anc],
-        s=22,
-        marker="^",
-        facecolors="#d8d6cf",
-        edgecolors="none",
-        zorder=2,
-    )
-    ax_grid.scatter(
-        [p[0] for p in support_xy],
-        [p[1] for p in support_xy],
+        *zip(*support_xy),
         s=68,
         facecolors=orange,
         edgecolors=surface,
@@ -563,8 +591,6 @@ def save_figure(
         zorder=4,
         label="weight-7 X check support",
     )
-
-    # Draw the 7 nearest-neighbor CPSWAP / iSWAP steps (N, N, E, E, E, N, N).
     for (x0, y0), (x1, y1) in itertools.pairwise(walk):
         ax_grid.annotate(
             "",
@@ -589,17 +615,6 @@ def save_figure(
         linewidths=1.2,
         zorder=6,
         label="ancilla N2E3N2 walk",
-    )
-    ax_grid.scatter(
-        [xy[0] for xy in HOT_COORDS],
-        [xy[1] for xy in HOT_COORDS],
-        s=150,
-        marker="*",
-        facecolors=crimson,
-        edgecolors=surface,
-        linewidths=0.9,
-        zorder=7,
-        label=f"coherent Rz site ({len(HOT_COORDS)})",
     )
     ax_grid.annotate(
         "start",
@@ -630,91 +645,47 @@ def save_figure(
         handletextpad=0.35,
     )
 
-    # Right panels: per-round coherent Rz drift vs. Pauli twirl detection rates and ratio.
-    det_coords = noisy.get_detector_coordinates()
-    times = sorted({int(c[2]) for c in det_coords.values()})
-    c_means, c_errs, t_means, t_errs, ratios, ratio_errs = [], [], [], [], [], []
-    for t in times:
-        idx = [i for i, c in det_coords.items() if int(c[2]) == t]
-        cm, ce = rate(c_dets[:, idx].mean(1))
-        tm, te = rate(t_dets[:, idx].mean(1))
-        r = cm / tm
-        re = r * float(np.hypot(ce / cm, te / tm))
-        c_means.append(cm)
-        c_errs.append(ce)
-        t_means.append(tm)
-        t_errs.append(te)
-        ratios.append(r)
-        ratio_errs.append(re)
-
-    t_arr = np.array(times)
-    ax_rate.errorbar(
-        t_arr - 0.06,
-        c_means,
-        yerr=[2 * e for e in c_errs],
-        color=blue,
-        marker="o",
-        markeredgecolor=surface,
-        markeredgewidth=1.4,
-        markersize=7,
-        elinewidth=1.5,
-        label=f"Coherent Rz (θ={RZ_THETA:g}), ExtendedStabilizer",
-    )
-    ax_rate.errorbar(
-        t_arr + 0.06,
-        t_means,
-        yerr=[2 * e for e in t_errs],
-        color=orange,
-        linestyle="--",
-        marker="s",
-        markerfacecolor=surface,
-        markersize=6,
-        elinewidth=1.5,
-        label="Exact Pauli twirl, Pauli frames",
-    )
-    rate_lo = min(m - 2 * e for m, e in zip(c_means + t_means, c_errs + t_errs))
-    rate_hi = max(m + 2 * e for m, e in zip(c_means + t_means, c_errs + t_errs))
-    rate_pad = 0.16 * (rate_hi - rate_lo)
-    ax_rate.set(
-        title=f"Coherent Rz drift vs. Pauli twirl on [[48,12,4]] (SI1000, p={P:g})",
-        ylabel="detection rate (±2σ)",
-        ylim=(max(0.0, rate_lo - 1.5 * rate_pad), rate_hi + rate_pad),
-    )
-    ax_rate.tick_params(labelbottom=False)
-    ax_rate.legend(loc="lower center", fontsize=8.5)
-
+    # Right: coherent / twirl detection rate in each round, for each error.
+    rounds = by_round(noisy)
+    times = np.array(list(rounds))
     ax_ratio.axhline(1.0, color=ink_2, linewidth=1.0, linestyle=":")
-    ax_ratio.errorbar(
-        t_arr,
-        ratios,
-        yerr=[2 * e for e in ratio_errs],
-        color=aqua,
-        marker="D",
-        markeredgecolor=surface,
-        markeredgewidth=1.4,
-        markersize=6.5,
-        elinewidth=1.6,
-        label="coherent ÷ Pauli twirl (±2σ)",
-    )
+    colours = [blue, orange, aqua]
+    for (label, (c_dets, t_dets)), colour, offset in zip(runs.items(), colours, (-0.08, 0.0, 0.08)):
+        ratios, errors = [], []
+        for idx in rounds.values():
+            cm, ce = rate(c_dets[:, idx].mean(1))
+            tm, te = rate(t_dets[:, idx].mean(1))
+            ratios.append(cm / tm)
+            errors.append(2 * cm / tm * float(np.hypot(ce / cm, te / tm)))
+        ax_ratio.errorbar(
+            times + offset,
+            ratios,
+            yerr=errors,
+            color=colour,
+            marker="o",
+            markeredgecolor=surface,
+            markeredgewidth=1.2,
+            markersize=6.5,
+            elinewidth=1.5,
+            label=label,
+        )
     ax_ratio.annotate(
         "twirl = coherent",
-        (3.45, 1.0),
-        xytext=(0, 5),
+        (times[-1] - 1.5, 1.0),
+        xytext=(0, -3),
         textcoords="offset points",
         ha="center",
+        va="top",
         fontsize=8.5,
         color=ink_2,
     )
-    ratio_lo = min(1.0, *(r - 2 * e for r, e in zip(ratios, ratio_errs)))
-    ratio_hi = max(1.0, *(r + 2 * e for r, e in zip(ratios, ratio_errs)))
-    ratio_pad = max(0.04, 0.16 * (ratio_hi - ratio_lo))
     ax_ratio.set(
-        xlabel="detector time slice",
-        ylabel="coherent ÷ twirl",
-        xticks=t_arr,
-        ylim=(ratio_lo - ratio_pad, ratio_hi + ratio_pad),
+        title=f"Coherent iSWAP errors ÷ their Pauli twirls, [[48,12,4]], SI1000 p={P:g}",
+        xlabel="detector round",
+        ylabel="detection rate, coherent ÷ twirl (±2σ)",
+        xticks=times,
     )
-    ax_ratio.set_xticklabels(["t=0\n(init Z)", "t=1", "t=2", "t=3", "t=4\n(final Z)"], fontsize=9)
+    ax_ratio.legend(loc="upper left", fontsize=8.5)
 
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     fig.savefig(path, bbox_inches="tight")
@@ -728,31 +699,30 @@ def save_figure(
 
 def main(plot_path: str | None = None):
     print("=" * 86)
-    print("  Directional codes: the rotated N2E3N2 code [[48,12,4]] with iSWAP gates")
+    print("  Directional codes: the rotated N2E3N2 code [[48,12,4]] on a grid of iSWAP couplers")
     print("=" * 86)
 
-    print("\n1. The code")
-    circuit, n, k = directional_code(ALPHA, BETA, D, ROUNDS)
+    print("\n1. The code, from the paper's construction")
+    circuit, checks = directional_code(ALPHA, BETA, D, ROUNDS)
     circuit.detector_error_model()  # raises if a detector or observable isn't deterministic
+    n, k = checks[True].shape[1], circuit.num_observables
     print(f"  rotated N{ALPHA}E{BETA}N{ALPHA}, d={D}: [[{n},{k}]] on {circuit.num_qubits} qubits")
     print(f"  torus v1=({-BETA * D // 2}, {ALPHA * D}), v2=({BETA * D // 2}, {ALPHA * D})")
-    print(
-        f"  stabilisers of weight {2 * ALPHA + BETA}, {2 * ALPHA + BETA} CPSWAP layers a round, {ROUNDS} rounds"
-    )
-    print(
-        f"  {circuit.num_detectors} detectors and {circuit.num_observables} observables, all deterministic"
-    )
+    print(f"  stabilisers of weight {2 * ALPHA + BETA}, {2 * ALPHA + BETA} CPSWAP layers a round")
+    print(f"  {circuit.num_detectors} detectors and {k} observables, all deterministic")
+    hx, hz = load_matrix(AUTHORS_HX), load_matrix(AUTHORS_HZ)
+    print(f"  same code as the authors' check matrices: {same_code(checks, hx, hz)}")
 
-    print(f"\n2. The iSWAP circuit with SI1000(p={P})")
-    noisy = with_si1000(to_iswap(circuit), P)
-    noisy.detector_error_model()  # still deterministic
+    print(f"\n2. The authors' iSWAP circuit, with Deltakit's SI1000(p={P})")
+    authors = stim.Circuit.from_file(AUTHORS_CIRCUIT)
+    noisy = with_si1000(authors.without_noise(), P)
+    identical = noisy.detector_error_model() == authors.detector_error_model()
     counts = Counter(inst.name for inst in noisy.flattened() for _ in inst.target_groups())
     print(
-        "  operations: " + "  ".join(f"{g}×{counts[g]}" for g in ("R", "H", "S_DAG", "ISWAP", "M"))
+        f"  X-basis memory, {D} rounds, {authors.num_ticks} moments: "
+        + "  ".join(f"{g}×{counts[g]}" for g in ("R", "SQRT_X", "S", "ISWAP", "M"))
     )
-    noise = sorted(n for n in counts if stim.gate_data(n).is_noisy_gate and n != "M")
-    print("  noise:      " + "  ".join(f"{n}×{counts[n]}" for n in noise) + ", and M(p) flips")
-    first_round = [i for i, c in noisy.get_detector_coordinates().items() if c[2] == 0]
+    print(f"  detector error model identical to the authors' noisy circuit: {identical}")
 
     print("\n3. Pauli noise: Maestro's Pauli frames against Stim")
     backend = MaestroBackend()
@@ -766,72 +736,50 @@ def main(plot_path: str | None = None):
     print(f"    Stim    {s[0]:.5f} ± {s[1]:.5f}   ratio {m[0] / s[0]:.4f}, z {z_score(m, s):+.2f}")
 
     print(
-        f"\n4. Coherent Rz drift (theta={RZ_THETA} on {list(HOT_COORDS)}) vs. Pauli twirl, decoded with BP-OSD"
+        f"\n4. Coherent iSWAP errors on every coupler against their Pauli twirls "
+        f"(each {TWIRLED:g} per iSWAP)"
     )
-    hot_qubits = qubits_at(circuit, HOT_COORDS)
-    twirled = with_coherent_rz_twirl(noisy, hot_qubits, RZ_THETA)
-    twirl = backend.compile_sampler(twirled, decoder=None, seed=SEED)
-    dem = twirl.task.detector_error_model
-    coherent = coherent_sampler(noisy, dem, hot_qubits, RZ_THETA, TOLERANCE, seed=SEED)
-    check = coherent_sampler(noisy, dem, hot_qubits, RZ_THETA, TOLERANCE_CHECK, seed=SEED + 2)
-    decoder = BpOsd(dem)
-
-    print(
-        f"  miscalibrated grid sites {list(HOT_COORDS)} -> qubits {hot_qubits}, "
-        f"single-gate Z twirl sin^2(theta/2) = {math.sin(RZ_THETA / 2) ** 2:.5f}"
-    )
-    print("  detection rate:")
-    print(f"    {'':<32} {'shots':>8}   {'first round':>15}   {'all rounds':>15}")
+    errors = {
+        f"conditional phase {CPHASE:.4f}": ("conditional_phase", CPHASE, "same"),
+        f"residual phase {RESIDUAL:.4f}, one sign": ("residual_phase", RESIDUAL, "same"),
+        f"residual phase {RESIDUAL:.4f}, random signs": ("residual_phase", RESIDUAL, "random"),
+    }
+    first = by_round(noisy)[0]
+    print(f"  detection rate:{'shots':>25}   {'first round':>15}   {'all rounds':>15}")
     runs = {}
-    for label, sampler, shots in (
-        (f"ExtendedStabilizer (tol={TOLERANCE:g})", coherent, SHOTS_COHERENT),
-        (f"ExtendedStabilizer (tol={TOLERANCE_CHECK:g})", check, SHOTS_CHECK),
-        ("Exact Pauli twirl, Pauli frames", twirl, SHOTS_TWIRL),
-    ):
-        dets, obs = sampler.sample_detection_events(shots)
-        first, every = rate(dets[:, first_round].mean(1)), rate(dets.mean(1))
-        runs[label] = (dets, obs, first, every)
-        print(
-            f"    {label:<32} {shots:>8,}   {first[0]:.4f} ± {first[1]:.4f}   "
-            f"{every[0]:.4f} ± {every[1]:.4f}"
+    for label, (kind, angle, signs) in errors.items():
+        extended, twirled = with_iswap_errors(noisy, kind, angle, signs, seed=SEED)
+        c_dets, _ = coherent_detection_events(extended, noisy, SHOTS_COHERENT, TOLERANCE, SEED)
+        t_dets, _ = twirled.compile_detector_sampler(seed=SEED).sample(
+            SHOTS_TWIRL, separate_observables=True
         )
-    (c_dets, c_obs, c_first, c_all), (_, _, _, chk_all), (t_dets, t_obs, t_first, t_all) = (
-        runs.values()
-    )
+        runs[label] = (c_dets, t_dets)
+        print(f"  {label}")
+        rates = {}
+        for arm, dets in (
+            (f"ExtendedStabilizer (tol={TOLERANCE:g})", c_dets),
+            ("Pauli twirl, Stim", t_dets),
+        ):
+            rates[arm] = (rate(dets[:, first].mean(1)), rate(dets.mean(1)))
+            (f, ferr), (a, aerr) = rates[arm]
+            print(f"    {arm:<28} {len(dets):>8,}   {f:.4f} ± {ferr:.4f}   {a:.4f} ± {aerr:.4f}")
+        (cf, ca), (tf, ta) = rates.values()
+        print(
+            f"    {'coherent ÷ twirl':<28} {'':>8}   {cf[0] / tf[0]:.3f} (z {z_score(cf, tf):+.1f})"
+            f"   {ca[0] / ta[0]:.3f} (z {z_score(ca, ta):+.1f})"
+        )
     print(
-        f"    {'coherent / twirl':<32} {'':>8}   "
-        f"{c_first[0] / t_first[0]:.3f} (z {z_score(c_first, t_first):+.1f})   "
-        f"{c_all[0] / t_all[0]:.3f} (z {z_score(c_all, t_all):+.1f})"
-    )
-    print(
-        f"    pruning check ({TOLERANCE:g} vs {TOLERANCE_CHECK:g}): "
-        f"z {z_score(c_all, chk_all):+.2f}"
-    )
-    # Shots come back in random order, so the first SHOTS_DECODED are a fair sample.
-    n_dec = min(SHOTS_DECODED, len(c_dets), len(t_dets))
-    c_ler = rate(decoder.fails(c_dets[:n_dec], c_obs[:n_dec]).astype(float))
-    t_ler = rate(decoder.fails(t_dets[:n_dec], t_obs[:n_dec]).astype(float))
-    print(f"  logical error, any of the {k} observables, BP-OSD on {n_dec:,} shots each:")
-    print(f"    {'Coherent Rz (ExtendedStabilizer)':<32} {c_ler[0]:.4f} ± {c_ler[1]:.4f}")
-    ler_ratio = f"{c_ler[0] / t_ler[0]:.2f}" if t_ler[0] else "inf"
-    print(
-        f"    {'Exact Pauli twirl':<32} {t_ler[0]:.4f} ± {t_ler[1]:.4f}   "
-        f"coherent / twirl {ler_ratio} (z {z_score(c_ler, t_ler):+.1f})"
-    )
-    print(
-        "  why they diverge:\n"
-        f"    On any single gate, Rz({RZ_THETA}) and Z_ERROR({math.sin(RZ_THETA / 2) ** 2:.5f}) "
-        "have the exact same infidelity.\n"
-        "    Across consecutive Z-commuting S_DAG and ISWAP gates, Pauli probabilities add (2p)\n"
-        "    while coherent angles add before squaring (~4p) — so without hardware Randomized\n"
-        "    Compiling, a Pauli model calibrated from per-gate fidelities underpredicts failures."
+        "  An iSWAP carries a Z rotation from one qubit to the other along with the state,\n"
+        "  so over each run of iSWAPs in one direction the same rotation adds up in angle\n"
+        "  on each state, while its twirl adds only probabilities. With random signs the\n"
+        "  angles add like a random walk, as the twirl's probabilities do."
     )
 
     print(f"\n{'=' * 86}")
 
     out_plot = plot_path or os.environ.get("DIRECTIONAL_CODE_PLOT")
     if out_plot:
-        save_figure(out_plot, noisy, c_dets, t_dets)
+        save_figure(out_plot, noisy, runs)
 
 
 if __name__ == "__main__":

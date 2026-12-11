@@ -110,12 +110,12 @@ paper.
 :link: directional_code
 :link-type: doc
 
-**Goal:** Run a 96-qubit square-grid qLDPC code with coherent drift on `ExtendedStabilizer`.
+**Goal:** Run a paper's own 96-qubit qLDPC circuit, then coherent iSWAP errors Stim can't run.
 
-- The `[[48,12,4]]` N2E3N2 code on 96 qubits, compiled to iSWAP with Deltakit's SI1000 noise
-- Coherent flux-phase drift (`Rz`) against its exact Pauli twirl, decoded alike with BP-OSD
+- The `[[48,12,4]]` N2E3N2 code: built from the paper, then its authors' iSWAP circuit with Deltakit's SI1000 noise
+- Coherent iSWAP errors on every coupler on `ExtendedStabilizer`, against their exact Pauli twirls on Stim
 
-~65 s · `examples/example_directional_code.py`
+~2 min · `examples/example_directional_code.py`
 :::
 
 ::::

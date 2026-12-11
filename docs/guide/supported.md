@@ -25,8 +25,8 @@ benchmark across all of them.
 Deltakit's stability experiments and `use_iswap_gates=True` compilation require
 an authenticated Deltakit cloud `client`, so the offline examples omit them.
 [A directional code with iSWAP gates](../examples/directional_code.md) instead
-constructs an iSWAP circuit directly in Stim and uses Deltakit offline to attach
-`SI1000Noise`.
+takes the iSWAP circuit its paper's authors published and uses Deltakit offline
+to attach `SI1000Noise`.
 
 ## What isn't supported
 

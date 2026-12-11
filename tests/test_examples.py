@@ -35,19 +35,21 @@ def test_directional_code_example(capsys):
         "example_directional_code",
         capsys,
         SHOTS_PAULI=2000,
-        SHOTS_COHERENT=60,
-        SHOTS_CHECK=20,
+        SHOTS_COHERENT=3,
         SHOTS_TWIRL=2000,
-        SHOTS_DECODED=50,
     )
     # The paper's [[48,12,4]] code, built and checked before any simulation.
     assert "[[48,12]] on 96 qubits" in out
     assert "192 detectors and 12 observables, all deterministic" in out
+    assert "same code as the authors' check matrices: True" in out
+    # The authors' circuit, its noise added again by Deltakit.
     assert "ISWAP×1344" in out
-    pauli = out.split("3. Pauli noise")[1].split("4. Coherent Rz drift")[0]
-    coherent = out.split("4. Coherent Rz drift")[1]
+    assert "detector error model identical to the authors' noisy circuit: True" in out
+    pauli = out.split("3. Pauli noise")[1].split("4. Coherent iSWAP errors")[0]
+    coherent = out.split("4. Coherent iSWAP errors")[1]
     assert "2,000 shots each" in pauli and "ratio" in pauli
-    assert "ExtendedStabilizer (tol=0.001)" in coherent and "BP-OSD on 50 shots each" in coherent
+    assert coherent.count("ExtendedStabilizer (tol=0.001)") == 3
+    assert coherent.count("coherent ÷ twirl") == 3
 
 
 def test_noise_modes_example(capsys):

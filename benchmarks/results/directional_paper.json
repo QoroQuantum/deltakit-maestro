@@ -1,0 +1,87 @@
+{
+ "environment": {
+  "date": "2026-12-11",
+  "cpu": "Apple M4 Pro",
+  "cores": 12,
+  "python": "3.12.13",
+  "versions": {
+   "deltakit-maestro": "0.2.0",
+   "qoro-maestro": "0.3.16",
+   "deltakit": "0.10.2",
+   "stim": "1.16.0",
+   "sinter": "1.16.0",
+   "pymatching": "2.4.0"
+  }
+ },
+ "results": {
+  "code": "rotated N2E3N2 [[48,12,4]]",
+  "p": 0.001,
+  "rounds": 4,
+  "deltakit_si1000_identical_dem": true,
+  "decoder": "tesseract-short-beam",
+  "maestro": {
+   "shots": 30000,
+   "errors": 345,
+   "lep": 0.0115,
+   "lep_err": 0.0006155688426163235,
+   "per_round": 0.0028874822736607575,
+   "decode_seconds": 740.4429118339904
+  },
+  "paper": {
+   "shots": 873617,
+   "errors": 10105,
+   "decoder": "tesseract-short-beam",
+   "metadata": {
+    "d": 4,
+    "directions": "NNEEENN",
+    "k": 12,
+    "layout": "LAYOUT1",
+    "memory_basis": "X",
+    "n": 48,
+    "noise_model": "SI1000",
+    "p": 0.001,
+    "p_pow": -3.0,
+    "r": 4,
+    "vertex_1": [
+     12,
+     0
+    ],
+    "vertex_2": [
+     6,
+     8
+    ]
+   },
+   "lep": 0.011566853666995948,
+   "lep_err": 0.00011439860609065703,
+   "per_round": 0.0029043417372208724
+  },
+  "bposd": {
+   "BP-OSD-0": {
+    "settings": {
+     "max_iter": 30,
+     "bp_method": "product_sum",
+     "osd_method": "osd0"
+    },
+    "errors": 3529,
+    "lep": 0.11763333333333334,
+    "lep_err": 0.00186006928385497,
+    "per_round": 0.03080252654612481,
+    "decode_seconds": 50.54815791698638
+   },
+   "BP-OSD-CS 7": {
+    "settings": {
+     "max_iter": 30,
+     "bp_method": "product_sum",
+     "osd_method": "osd_cs",
+     "osd_order": 7
+    },
+    "errors": 1921,
+    "lep": 0.06403333333333333,
+    "lep_err": 0.0014134245122580306,
+    "per_round": 0.016407755929329304,
+    "decode_seconds": 241.51888800004963
+   }
+  },
+  "z": -0.10677646290477695
+ }
+}

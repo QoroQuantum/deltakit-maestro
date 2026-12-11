@@ -1,0 +1,279 @@
+{
+ "environment": {
+  "date": "2026-12-11",
+  "cpu": "Apple M4 Pro",
+  "cores": 12,
+  "python": "3.12.13",
+  "versions": {
+   "deltakit-maestro": "0.2.0",
+   "qoro-maestro": "0.3.16",
+   "deltakit": "0.10.2",
+   "stim": "1.16.0",
+   "sinter": "1.16.0",
+   "pymatching": "2.4.0"
+  }
+ },
+ "p": 0.001,
+ "tolerance": 0.001,
+ "si1000_alone": {
+  "shots": 1000000,
+  "detection_rate": 0.06697955729166666,
+  "detection_rate_err": 3.8099182082472854e-05,
+  "first_round_rate": 0.04159070833333333,
+  "first_round_rate_err": 6.816613632033597e-05
+ },
+ "results": [
+  {
+   "error": "conditional phase, one sign",
+   "kind": "conditional_phase",
+   "angle": 0.07304591289556629,
+   "signs": "same",
+   "twirl_probability": 0.0009999999999998899,
+   "coherent": {
+    "shots": 2000,
+    "detection_rate": 0.10272916666666668,
+    "detection_rate_err": 0.0008773854674725606,
+    "first_round_rate": 0.059,
+    "first_round_rate_err": 0.0016320568564143414,
+    "tolerance": 0.001,
+    "seconds_per_shot": 1.4413583401867072
+   },
+   "check": {
+    "shots": 300,
+    "detection_rate": 0.10220486111111111,
+    "detection_rate_err": 0.0021664791697945354,
+    "first_round_rate": 0.057916666666666665,
+    "first_round_rate_err": 0.004153570090174513,
+    "tolerance": 0.0003,
+    "seconds_per_shot": 5.6902703918101425
+   },
+   "twirl": {
+    "shots": 200000,
+    "detection_rate": 0.08570125,
+    "detection_rate_err": 9.131953677837759e-05,
+    "first_round_rate": 0.053391875,
+    "first_round_rate_err": 0.0001643379442279073
+   },
+   "all_rounds": {
+    "ratio": 1.1986892451004703,
+    "z": 19.303292230646345
+   },
+   "first_round": {
+    "ratio": 1.1050370491764898,
+    "z": 3.418942375848258
+   },
+   "check_vs_coherent_z": -0.22431146912346575,
+   "added_ratio": 1.9095286912324574
+  },
+  {
+   "error": "conditional phase, random signs",
+   "kind": "conditional_phase",
+   "angle": 0.07304591289556629,
+   "signs": "random",
+   "twirl_probability": 0.0009999999999998899,
+   "coherent": {
+    "shots": 2000,
+    "detection_rate": 0.08284375,
+    "detection_rate_err": 0.0008957178066419915,
+    "first_round_rate": 0.04972916666666667,
+    "first_round_rate_err": 0.0015963079996740115,
+    "tolerance": 0.001,
+    "seconds_per_shot": 0.6894751097072731
+   },
+   "check": {
+    "shots": 300,
+    "detection_rate": 0.07944444444444446,
+    "detection_rate_err": 0.002140803914622485,
+    "first_round_rate": 0.04875,
+    "first_round_rate_err": 0.0040424871402643045,
+    "tolerance": 0.0003,
+    "seconds_per_shot": 2.8646868188939214
+   },
+   "twirl": {
+    "shots": 200000,
+    "detection_rate": 0.08570125,
+    "detection_rate_err": 9.131953677837759e-05,
+    "first_round_rate": 0.053391875,
+    "first_round_rate_err": 0.0001643379442279073
+   },
+   "all_rounds": {
+    "ratio": 0.9666574291506832,
+    "z": -3.173727537581483
+   },
+   "first_round": {
+    "ratio": 0.9313995184972746,
+    "z": -2.2824240391226707
+   },
+   "check_vs_coherent_z": -1.4648163031654486,
+   "added_ratio": 0.8473695704487185
+  },
+  {
+   "error": "residual phase, one sign",
+   "kind": "residual_phase",
+   "angle": 0.044730681184670606,
+   "signs": "same",
+   "twirl_probability": 0.0009999999999996678,
+   "coherent": {
+    "shots": 2000,
+    "detection_rate": 0.11268489583333333,
+    "detection_rate_err": 0.0008504053634723216,
+    "first_round_rate": 0.0705,
+    "first_round_rate_err": 0.0016331718500551533,
+    "tolerance": 0.001,
+    "seconds_per_shot": 0.6740056767306524
+   },
+   "check": {
+    "shots": 300,
+    "detection_rate": 0.11119791666666666,
+    "detection_rate_err": 0.002185367876933498,
+    "first_round_rate": 0.06930555555555555,
+    "first_round_rate_err": 0.004189820161396739,
+    "tolerance": 0.0003,
+    "seconds_per_shot": 1.695552910969903
+   },
+   "twirl": {
+    "shots": 200000,
+    "detection_rate": 0.081170625,
+    "detection_rate_err": 8.807164743986338e-05,
+    "first_round_rate": 0.0505575,
+    "first_round_rate_err": 0.00016158863063642668
+   },
+   "all_rounds": {
+    "ratio": 1.388247236402742,
+    "z": 36.86079066499356
+   },
+   "first_round": {
+    "ratio": 1.3944518617415813,
+    "z": 12.15156747595871
+   },
+   "check_vs_coherent_z": -0.6341064251187337,
+   "added_ratio": 3.220711752000689
+  },
+  {
+   "error": "residual phase, random signs",
+   "kind": "residual_phase",
+   "angle": 0.044730681184670606,
+   "signs": "random",
+   "twirl_probability": 0.0009999999999996678,
+   "coherent": {
+    "shots": 2000,
+    "detection_rate": 0.08116927083333333,
+    "detection_rate_err": 0.000874605087276873,
+    "first_round_rate": 0.05022916666666666,
+    "first_round_rate_err": 0.0015977251949766645,
+    "tolerance": 0.001,
+    "seconds_per_shot": 0.265959735561104
+   },
+   "check": {
+    "shots": 300,
+    "detection_rate": 0.07743055555555556,
+    "detection_rate_err": 0.002101735737863597,
+    "first_round_rate": 0.049583333333333326,
+    "first_round_rate_err": 0.004046889523425962,
+    "tolerance": 0.0003,
+    "seconds_per_shot": 0.7568544461100828
+   },
+   "twirl": {
+    "shots": 200000,
+    "detection_rate": 0.081170625,
+    "detection_rate_err": 8.807164743986338e-05,
+    "first_round_rate": 0.0505575,
+    "first_round_rate_err": 0.00016158863063642668
+   },
+   "all_rounds": {
+    "ratio": 0.9999833170353603,
+    "z": -0.001540526892461956
+   },
+   "first_round": {
+    "ratio": 0.9935057442845604,
+    "z": -0.20445750465177584
+   },
+   "check_vs_coherent_z": -1.6423441549057423,
+   "added_ratio": 0.9999045761253139
+  },
+  {
+   "error": "swap angle, one sign",
+   "kind": "swap_angle",
+   "angle": 0.04473068118466761,
+   "signs": "same",
+   "twirl_probability": 0.001000000000000112,
+   "coherent": {
+    "shots": 2000,
+    "detection_rate": 0.095671875,
+    "detection_rate_err": 0.0010088607488518242,
+    "first_round_rate": 0.06272916666666667,
+    "first_round_rate_err": 0.0018401672370088095,
+    "tolerance": 0.001,
+    "seconds_per_shot": 0.15354816206049873
+   },
+   "check": {
+    "shots": 300,
+    "detection_rate": 0.09904513888888888,
+    "detection_rate_err": 0.002856478108533704,
+    "first_round_rate": 0.06180555555555555,
+    "first_round_rate_err": 0.004649464354837323,
+    "tolerance": 0.0003,
+    "seconds_per_shot": 17.03390904069335
+   },
+   "twirl": {
+    "shots": 200000,
+    "detection_rate": 0.106523828125,
+    "detection_rate_err": 0.00011087737640368412,
+    "first_round_rate": 0.0664675,
+    "first_round_rate_err": 0.00019398048176383874
+   },
+   "all_rounds": {
+    "ratio": 0.8981265195213806,
+    "z": -10.692260272777805
+   },
+   "first_round": {
+    "ratio": 0.9437569739597047,
+    "z": -2.0203241068758118
+   },
+   "check_vs_coherent_z": 1.1135087369916803,
+   "added_ratio": 0.7255745801778073
+  },
+  {
+   "error": "ZZ crosstalk, one sign",
+   "kind": "zz",
+   "angle": 0.020000333348334228,
+   "signs": "same",
+   "twirl_probability": 9.999999999998899e-05,
+   "coherent": {
+    "shots": 2000,
+    "detection_rate": 0.08932291666666665,
+    "detection_rate_err": 0.0009058738958205453,
+    "first_round_rate": 0.055895833333333325,
+    "first_round_rate_err": 0.0016261750427028925,
+    "tolerance": 0.001,
+    "seconds_per_shot": 2.7407503892115783
+   },
+   "check": {
+    "shots": 300,
+    "detection_rate": 0.08722222222222221,
+    "detection_rate_err": 0.0022552742655338447,
+    "first_round_rate": 0.052638888888888895,
+    "first_round_rate_err": 0.003984295461760218,
+    "tolerance": 0.0003,
+    "seconds_per_shot": 14.050878049723105
+   },
+   "twirl": {
+    "shots": 200000,
+    "detection_rate": 0.08540799479166668,
+    "detection_rate_err": 9.276602507831961e-05,
+    "first_round_rate": 0.05168166666666666,
+    "first_round_rate_err": 0.00016514547405620635
+   },
+   "all_rounds": {
+    "ratio": 1.0458378853706791,
+    "z": 4.299223624090928
+   },
+   "first_round": {
+    "ratio": 1.08154084298107,
+    "z": 2.5781986415022513
+   },
+   "check_vs_coherent_z": -0.8643391760907827,
+   "added_ratio": 1.2124391650133102
+  }
+ ]
+}

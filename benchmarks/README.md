@@ -20,6 +20,7 @@ tables the pages quote.
 | `qldpc_decoders.py` | speed, memory and accuracy of four `ldpc` decoders on the same shots of the [[72,12,6]] and [[144,12,12]] bivariate bicycle codes, against BP-OSD-CS 7 | ~1¼ hours |
 | `qldpc.py rates` | `T1` decay, shot by shot, against its Pauli twirl on those codes: detection rates, overall and in the first round, and sampling speed on one thread | ~1¾ hours on one thread |
 | `qldpc.py logical` | the same, logical error rates under `sinter.collect` with BP-LSD | ~5 hours |
+| `directional.py` | a directional code from its paper's own circuit: Maestro against the paper's logical error rate with the paper's Tesseract decoder, and BP-OSD on the same shots (`paper`); six coherent iSWAP errors on the extended stabilizer against their Pauli twirls, by detection rate (`errors`). Downloads the paper's data from Zenodo; needs `tesseract-decoder` | ~2 hours on 10 cores |
 
 Times are on 30 threads unless noted.
 
@@ -35,6 +36,8 @@ OMP_NUM_THREADS=1 WORKERS=32 python benchmarks/extended.py    # needs Maestro 0.
 OMP_NUM_THREADS=1 python benchmarks/qldpc_decoders.py
 OMP_NUM_THREADS=1 python benchmarks/qldpc.py rates            # one thread, for the sampling speed
 OMP_NUM_THREADS=1 WORKERS=30 python benchmarks/qldpc.py logical
+pip install tesseract-decoder                                 # for directional.py only
+OMP_NUM_THREADS=1 WORKERS=10 python benchmarks/directional.py
 python benchmarks/plot.py
 python benchmarks/tables.py
 ```

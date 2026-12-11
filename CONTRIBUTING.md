@@ -66,7 +66,7 @@ sphinx-build -W --keep-going -b html docs docs/_build/html
 ```
 
 Then open `docs/_build/html/index.html`. The first build runs every example
-script, which takes a minute or two; later builds rerun a script only when it,
+script, which takes a few minutes; later builds rerun a script only when it,
 the package, or the version of Deltakit, Maestro, Stim or Sinter changes. Some
 pages come from files outside `docs/`, so each is edited in one place:
 
