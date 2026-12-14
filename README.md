@@ -46,6 +46,11 @@ same DEM, you can directly measure what the Pauli approximation misses:
 - **Hardware-shaped noise models:** configure per-qubit and per-coupler error rates,
   asymmetric readout errors, directed over-rotations, and ZZ crosstalk via
   `maestro.NoiseModel`.
+- **Noise from a device simulator or hardware:** `to_qiskit` exports the noiseless
+  circuit to Qiskit with its measurements in Stim's record order, and
+  `result_from_counts` reads the counts back into detection events and observable
+  flips (needs `pip install "deltakit-maestro[qiskit]"`; see
+  [Qiskit export and read-back](https://qoroquantum.github.io/deltakit-maestro/guide/qiskit.html)).
 
 For pure Pauli noise at scale, Stim samples faster on x86 and produces identical logical
 error rates. Because `deltakit-maestro` also samples Pauli noise on Pauli frames, you
