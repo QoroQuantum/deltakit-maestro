@@ -61,7 +61,7 @@ Qiskit export and read-back
 
 For noise that belongs to whatever runs the circuit, a device simulator or
 hardware: :func:`to_qiskit` exports the noiseless circuit, and
-:func:`result_from_counts` reads the counts back (see :doc:`guide/qiskit`).
+:func:`result_from_counts` reads the counts back.
 ``to_qiskit`` needs the optional ``qiskit`` extra.
 
 .. autofunction:: to_qiskit

@@ -41,13 +41,6 @@ class and function signature, see the [API reference](api.rst).
   families, unsupported Stim instructions, import-order pitfalls, and version
   compatibility.
 
-## Beyond Maestro's own noise models
-
-- **[Qiskit export and read-back](guide/qiskit.md)** — Handing a circuit to a
-  device simulator or to hardware with `to_qiskit()`, choosing its schedule with
-  `barriers`, and reading the counts back into detection events with
-  `result_from_counts()`.
-
 ```{toctree}
 :hidden:
 
@@ -60,5 +53,4 @@ guide/coherent_noise
 guide/bond_dimension
 guide/performance
 guide/supported
-guide/qiskit
 ```

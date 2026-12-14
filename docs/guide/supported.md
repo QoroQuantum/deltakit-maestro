@@ -42,8 +42,7 @@ to attach `SI1000Noise`.
   and `SPP_DAG`, heralded channels (they add bits to the measurement record),
   gates controlled by a measurement record (`rec[-k]`) or a sweep bit, and
   inverted measurement targets (`M !0`). It drops every other noise channel,
-  `CORRELATED_ERROR` included (see
-  [Qiskit export and read-back](qiskit.md#what-the-circuit-keeps-and-drops)).
+  `CORRELATED_ERROR` included.
 - **Seeded `sinter.collect`:** use `compile_sampler(..., seed=...)` or
   `simulate(..., seed=...)` when you need exact shot-by-shot reproducibility
   (see [Seeds](sampling.md#seeds)).

@@ -20,8 +20,8 @@ is the same as 0.2.0.
   run back into a `SimulationResult` with the measurements, detection events and
   observable flips. `bit_order` is required: `"qiskit"` when classical bit 0 is
   the rightmost character of a key, `"maestro"` when it is the leftmost.
-- A new guide page, "Qiskit export and read-back", and entries for both
-  functions in the API reference. The `test` extra now installs Qiskit.
+- Both functions are in the API reference, under "Qiskit export and read-back".
+  The `test` extra now installs Qiskit.
 - The directional code example runs its paper's own circuit. Gehér, Byfield
   and Ruban published the Stim circuits behind their results (Zenodo, CC BY
   4.0), and the example copies the `[[48,12,4]]` one and its check matrices
