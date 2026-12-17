@@ -46,6 +46,8 @@ pyproject.toml
 src/deltakit_maestro/
   maestro_backend.py    MaestroBackend, SimulationResult, Sinter glue
   noise.py              noisy Stim circuit ↔ maestro.NoiseModel and its Pauli twirl
+  qiskit_export.py      to_qiskit: a noiseless Qiskit circuit for a device simulator or hardware
+  counts.py             result_from_counts: counts back into detection events
 examples/               example scripts and the coherent_noise_d3.ipynb notebook
 benchmarks/             the scripts and results behind the docs' Benchmarks pages
 docs/                   the documentation site

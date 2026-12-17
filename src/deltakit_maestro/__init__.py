@@ -17,6 +17,7 @@ Quick start::
 
 from importlib.metadata import PackageNotFoundError, version
 
+from .counts import result_from_counts
 from .maestro_backend import (
     SINTER_DECODER,
     MaestroBackend,
@@ -31,6 +32,7 @@ from .noise import (
     pauli_twirl_circuit,
     strip_gate_noise,
 )
+from .qiskit_export import to_qiskit
 
 try:
     __version__ = version("deltakit-maestro")
@@ -47,6 +49,8 @@ __all__ = [
     "build_noise_model",
     "noise_params_from_stim",
     "pauli_twirl_circuit",
+    "result_from_counts",
     "strip_gate_noise",
+    "to_qiskit",
     "to_stim",
 ]
