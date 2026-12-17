@@ -52,6 +52,7 @@ from maestro.sinter import MaestroCompiledSampler
 from .noise import (
     NOISE_KEYS,
     NOISE_TYPES,
+    _refuse_classical_control,
     build_noise_model,
     noise_params_from_stim,
     pauli_twirl_circuit,
@@ -430,6 +431,8 @@ def _plan(
     unused = noise.keys() & _UNUSED_KEYS[noise_type]
     if unused:
         raise ValueError(f"{sorted(unused)} have no effect with noise_type={noise_type!r}")
+    # Maestro can't run them either; say so before any work.
+    _refuse_classical_control(noisy)
 
     keep = noise_type in ("pauli", "full") and not (_PAULI_KEYS & noise.keys())
     if noise_type == "none":

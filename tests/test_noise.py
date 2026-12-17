@@ -361,3 +361,22 @@ def test_noise_params_from_stim_noiseless():
 def test_pauli_twirl_invalid_noise_type():
     with pytest.raises(ValueError, match="noise_type must be one of"):
         pauli_twirl_circuit(stim.Circuit(), "unsupported")
+
+
+@pytest.mark.parametrize("gate", ["CX rec[-1] 0", "CY sweep[1] 2"])
+def test_classically_controlled_gates_are_refused(gate):
+    """Taken as qubits, rec[-1] would be qubit -1 and sweep[1] qubit 1.
+
+    That once stripped the DEPOLARIZE1 after CX rec[-1] 0 as 1-qubit gate noise,
+    and gave CY sweep[1] 2 two-qubit noise on a pair, (1, 2), that never interacts.
+    """
+    circuit = stim.Circuit(f"R 0 1 2\nM 1\n{gate}\nDEPOLARIZE1(0.1) 0 2\nM 0 2")
+    helpers = [
+        strip_gate_noise,
+        noise_params_from_stim,
+        lambda c: pauli_twirl_circuit(c, p_2q=0.1),
+        lambda c: build_noise_model(c, p_2q=0.1),
+    ]
+    for helper in helpers:
+        with pytest.raises(ValueError, match="Classically controlled gates are unsupported"):
+            helper(circuit)

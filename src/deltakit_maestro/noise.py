@@ -22,6 +22,9 @@ onto the model:
 ``pauli_twirl_circuit`` goes the other way: it writes the Pauli twirl of
 those layers back into the Stim circuit, so the decoder's detector error
 model describes the noise Maestro actually simulates.
+
+Gates controlled by a measurement record or sweep bit (``CX rec[-1] 0``) are
+refused with a ``ValueError``: Maestro doesn't run them.
 """
 
 from __future__ import annotations
@@ -148,10 +151,11 @@ def _split_gate_noise(
 
         if gate.is_unitary and name not in _IDLES:
             arity = 2 if gate.is_two_qubit_gate else 1
-            for i in range(0, len(targets), arity):
-                qubits = [t.value for t in targets[i : i + arity]]
-                partners = qubits[::-1] if arity == 2 else [-1]
-                pending.update(zip(qubits, partners))
+            qubits = _gate_qubits(inst)
+            for i in range(0, len(qubits), arity):
+                group = qubits[i : i + arity]
+                partners = group[::-1] if arity == 2 else [-1]
+                pending.update(zip(group, partners))
         elif gate.is_unitary or gate.is_reset or gate.produces_measurements:
             for t in targets:
                 if t.is_qubit_target:
@@ -278,8 +282,9 @@ def pauli_twirl_circuit(
             continue
         # Maestro injects noise after each gate, so split the instruction.
         arity = 2 if gate.is_two_qubit_gate else 1
-        for i in range(0, len(targets), arity):
-            group = targets[i : i + arity]
+        qubits = _gate_qubits(inst)
+        for i in range(0, len(qubits), arity):
+            group = qubits[i : i + arity]
             out.append(name, group, args)
             if pauli and arity == 1 and p_1q:
                 out.append("DEPOLARIZE1", group, p_1q)
@@ -303,6 +308,29 @@ def _two_qubit_pairs(circuit: stim.Circuit) -> set[tuple[int, int]]:
     for inst in circuit.flattened():
         gate = stim.gate_data(inst.name)
         if gate.is_unitary and gate.is_two_qubit_gate and inst.name not in _IDLES:
-            qubits = [t.value for t in inst.targets_copy()]
+            qubits = _gate_qubits(inst)
             pairs.update(zip(qubits[::2], qubits[1::2]))
     return pairs
+
+
+def _gate_qubits(inst: stim.CircuitInstruction) -> list[int]:
+    """The qubits a unitary gate acts on, refusing a measurement record or sweep bit target.
+
+    A record target's value is its lookback (``rec[-1]`` is -1) and a sweep
+    bit's is its index (``sweep[1]`` is 1), so taking them as qubits would
+    misplace noise.
+    """
+    targets = inst.targets_copy()
+    if not all(t.is_qubit_target for t in targets):
+        raise ValueError(
+            f"Classically controlled gates are unsupported: {inst} is controlled "
+            "by a measurement record or sweep bit"
+        )
+    return [t.value for t in targets]
+
+
+def _refuse_classical_control(circuit: stim.Circuit) -> None:
+    """Raise ``ValueError`` if a gate in ``circuit`` is classically controlled."""
+    for inst in circuit.flattened():
+        if stim.gate_data(inst.name).is_unitary:
+            _gate_qubits(inst)

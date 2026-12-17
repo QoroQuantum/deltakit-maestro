@@ -10,7 +10,13 @@ import stim
 from conftest import error_table
 from maestro.sinter import MaestroCompiledSampler
 
-from deltakit_maestro import MaestroBackend, SimulationResult, strip_gate_noise, to_stim
+from deltakit_maestro import (
+    NOISE_TYPES,
+    MaestroBackend,
+    SimulationResult,
+    strip_gate_noise,
+    to_stim,
+)
 from deltakit_maestro.maestro_backend import SINTER_DECODER, _noise_model_for_task
 
 STABILIZER = maestro.SimulationType.Stabilizer
@@ -581,6 +587,16 @@ def test_coherent_and_full_mps_match_exact_statevector_and_exceed_twirl():
             per_shot = mps_dets.mean(axis=1)
             se = per_shot.std(ddof=1) / np.sqrt(len(per_shot))
             assert (per_shot.mean() - twirl_dets.mean()) / se > 5.0
+
+
+def test_classically_controlled_gates_are_refused_before_sampling():
+    """Maestro can't run them, so every noise type says so up front."""
+    circuit = stim.Circuit("R 0 1\nM 1\nCX rec[-1] 0\nM 0")
+    backend = MaestroBackend()
+    for noise_type in NOISE_TYPES:
+        for method in (backend.as_sinter_task, backend.twirled_circuit):
+            with pytest.raises(ValueError, match="Classically controlled gates are unsupported"):
+                method(circuit, noise_type)
 
 
 def test_extended_stabilizer_matches_statevector_and_pruning_tolerance():

@@ -2,8 +2,17 @@
 
 ## [Unreleased]
 
-Documentation only: the package is the same as 0.2.0.
+One change to the package, the first entry; the rest is documentation.
 
+- The noise helpers (`strip_gate_noise`, `noise_params_from_stim`,
+  `pauli_twirl_circuit`, `build_noise_model`) and the `MaestroBackend` methods
+  that take a circuit raise `ValueError` on a gate controlled by a measurement
+  record or sweep bit, such as `CX rec[-1] 0`. They read such a target as a
+  qubit: `rec[-1]` as qubit −1, so `strip_gate_noise` could remove the noise
+  after the gate as 1-qubit gate noise, and `sweep[1]` as qubit 1, so
+  `build_noise_model` could put two-qubit noise on a pair that never
+  interacts. Maestro doesn't run these gates, so no Maestro simulation used
+  those results.
 - The directional code example runs its paper's own circuit. Gehér, Byfield
   and Ruban published the Stim circuits behind their results (Zenodo, CC BY
   4.0), and the example copies the `[[48,12,4]]` one and its check matrices
