@@ -36,6 +36,13 @@ to attach `SI1000Noise`.
   `HERALDED_PAULI_CHANNEL_1`), classically controlled gate targets (`rec[-k]`),
   and inverted measurement targets (`M !0`) are rejected by
   `maestro.sinter.translate_stim_to_maestro`.
+- **Instructions `to_qiskit` can't translate:** {func}`~deltakit_maestro.to_qiskit`
+  raises `ValueError`, naming the instruction, for measurements of a Pauli
+  product (`MPP`, `MXX`, `MYY`, `MZZ`), `MPAD`, the Pauli product rotations `SPP`
+  and `SPP_DAG`, heralded channels (they add bits to the measurement record),
+  gates controlled by a measurement record (`rec[-k]`) or a sweep bit, and
+  inverted measurement targets (`M !0`). It drops every other noise channel,
+  `CORRELATED_ERROR` included.
 - **Seeded `sinter.collect`:** use `compile_sampler(..., seed=...)` or
   `simulate(..., seed=...)` when you need exact shot-by-shot reproducibility
   (see [Seeds](sampling.md#seeds)).
@@ -71,6 +78,9 @@ to attach `SI1000Noise`.
   `qoro-maestro[sinter]>=0.3.16,<0.4.0`, `stim>=1.14`, and `sinter>=1.16`.
   (`stim` and `sinter` are declared directly because Deltakit 0.9+ ships its own
   `deltakit-stim` fork rather than upstream `stim`.)
+- **Optional `qiskit` extra:** installs `qiskit>=2.0`, which only
+  {func}`~deltakit_maestro.to_qiskit` needs. Without it the rest of the package
+  works, and `to_qiskit` raises `ImportError` with the command to install it.
 - **Optional `examples` extra:** installs `pymatching` and `ldpc` (for BP-OSD /
   BP-LSD qLDPC decoding, which `deltakit-explorer` stopped bundling in 0.9.2).
 - **Deltakit compatibility notes:** CI tests Deltakit `0.8.0`, `0.9.0`, and

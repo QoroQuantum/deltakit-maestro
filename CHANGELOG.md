@@ -2,8 +2,26 @@
 
 ## [Unreleased]
 
-One change to the package, the first entry; the rest is documentation.
+Two new functions, `to_qiskit` and `result_from_counts`, and one fix, for
+classically controlled gates; the rest of the package is the same as 0.2.0.
 
+- `to_qiskit(circuit, barriers="round")` converts a Deltakit or Stim circuit into
+  the noiseless Qiskit circuit to hand to a device simulator or to hardware,
+  which then supplies the noise. Classical bit `k` is Stim measurement record
+  `k`. It translates every one- and two-qubit Clifford gate of Stim, and resets
+  and measurements in the Z, X and Y bases; drops noise channels, idles and
+  annotations; and raises `ValueError`, naming the instruction, for what it
+  can't translate (`MPP`, heralded channels, `rec[-k]` controls and the like).
+  `barriers` chooses the schedule that runs: `"round"` puts a barrier after each
+  block of measurements and resets, `"tick"` one at every Stim `TICK`, and
+  `"none"` leaves the device compiler free. It needs Qiskit, which is a new
+  optional extra: `pip install "deltakit-maestro[qiskit]"`.
+- `result_from_counts(circuit, counts, bit_order=...)` reads the counts of such a
+  run back into a `SimulationResult` with the measurements, detection events and
+  observable flips. `bit_order` is required: `"qiskit"` when classical bit 0 is
+  the rightmost character of a key, `"maestro"` when it is the leftmost.
+- Both functions are in the API reference, under "Qiskit export and read-back".
+  The `test` extra now installs Qiskit.
 - The noise helpers (`strip_gate_noise`, `noise_params_from_stim`,
   `pauli_twirl_circuit`, `build_noise_model`) and the `MaestroBackend` methods
   that take a circuit raise `ValueError` on a gate controlled by a measurement
